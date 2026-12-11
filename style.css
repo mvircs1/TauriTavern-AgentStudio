@@ -1427,3 +1427,29 @@
     width: 110px;
     margin: 0;
 }
+
+/* ---------- Itens: armas e consumíveis ---------- */
+
+.agst-item-form .agst-if-weapon,
+.agst-item-form .agst-if-effect {
+    display: none;
+}
+
+.agst-item-form[data-kind="weapon"] .agst-if-weapon,
+.agst-item-form:not([data-kind="weapon"]) .agst-if-effect {
+    display: grid;
+}
+
+.agst-item-form[data-kind="armor"] .agst-if-effect,
+.agst-item-form[data-kind="other"] .agst-if-effect {
+    opacity: 0.8;
+}
+
+.agst-item-kind {
+    color: var(--agst-accent);
+}
+
+.agst-item-stats {
+    font-size: 0.9em;
+    color: var(--agst-accent);
+}

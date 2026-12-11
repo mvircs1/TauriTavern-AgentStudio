@@ -132,19 +132,36 @@ Use `"training": "none"` para tirar o treinamento de uma perícia.
 
 ### Itens e equipamento
 
-Cada ficha tem **equipamento**, com itens vestidos em partes do corpo como Cabeça, Torso e Mão principal (a lista é do usuário, veja `system_info {"section": "items"}`), e uma **mochila**. O bônus de um item (ex.: +3 Defesa, +2 Pontaria) **só vale enquanto ele está equipado**.
+Cada ficha tem **equipamento** (itens vestidos em partes do corpo como Cabeça, Torso e Mão principal; a lista é do usuário, veja `system_info {"section": "items"}`) e uma **mochila**. O bônus de um item (+3 Defesa, +2 Pontaria) **só vale enquanto ele está equipado**.
 
-Dar um item já equipado (`sheet_item`):
+Tipos (`kind`): `weapon`, `armor`, `consumable`, `tool`, `other`. `value` é o preço na moeda do usuário.
+
+**Arma**: `attack` é a perícia ou atributo rolado para acertar; `damage` são os dados de dano (pode usar atributos).
 
 ```json
-{ "sheet": "Aria", "name": "Cota de Malha", "slot": "Torso", "bonus_target": "Defesa", "bonus_value": 3, "description": "Armadura média, barulhenta." }
+{ "sheet": "Aria", "name": "Espada Longa", "kind": "weapon", "attack": "Luta", "damage": "1d8+FOR", "damage_type": "corte", "range": "corpo a corpo", "slot": "Mão principal", "value": 15 }
 ```
 
-- Para guardar na mochila, use `{"action": "update", "item": "Cota de Malha", "slot": "mochila"}`. Para equipar, use o mesmo com o nome da parte do corpo.
-- Para consumir, use `{"action": "update", "item": "Poção de Cura", "quantity_delta": -1}`. Em 0, o item some.
-- Se você der um item igual no mesmo lugar, a quantidade soma.
-- Para perder ou descartar, use `"action": "remove"`.
-- Quando o personagem pega, compra, ganha, perde, quebra ou usa algo na história, **atualize os itens na hora**.
+**Armadura**: `{"name": "Cota de Malha", "kind": "armor", "slot": "Torso", "bonus_target": "Defesa", "bonus_value": 3}`.
+
+**Consumível** (poção, bomba, comida): `effect` com dados, aplicado em `effect_resource` (padrão: Vida). `effect_mode`: `heal` (padrão), `damage` (bomba, veneno) ou `none`.
+
+```json
+{ "name": "Poção de Cura", "kind": "consumable", "effect": "2d4+2", "quantity": 3, "value": 25 }
+```
+
+**Usar** (`item_use`):
+
+- Atacar: `{"item": "Espada Longa", "target": "Goblin"}` rola o ataque contra a Defesa do alvo e, se acertar, rola e aplica o dano. **Crítico dobra os dados do dano.** Alvo sem ficha: passe `dc` e aplique o dano você mesmo, se precisar.
+- Beber ou usar: `{"item": "Poção de Cura"}` (em si mesmo) ou com `target`. Gasta 1.
+- Leia o `read_this`: a ficha já foi atualizada.
+
+Outras mudanças com `sheet_item`:
+
+- Guardar na mochila: `{"action": "update", "item": "Espada Longa", "slot": "mochila"}`. Para equipar, o mesmo com o nome da parte do corpo.
+- Gastar sem usar o efeito: `{"action": "update", "item": "Flecha", "quantity_delta": -1}`. Em 0, o item some.
+- Item igual no mesmo lugar soma a quantidade. Perder ou descartar: `"action": "remove"`.
+- Quando o personagem pega, compra, ganha, perde, quebra ou usa algo na história, **atualize os itens na hora** (e o dinheiro com `sheet_money`).
 
 Você não pode editar as regras (atributos, perícias, níveis de treinamento, partes do corpo, método de rolagem). Se a história pedir algo que não existe, sugira ao usuário criar na aba **Sistema** do Agent Studio.
 

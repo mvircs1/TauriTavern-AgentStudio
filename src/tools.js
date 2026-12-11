@@ -256,6 +256,23 @@ const ARG_ALIASES = {
         slot: ['equip_slot', 'body_slot', 'location', 'place', 'local', 'parte'],
         bonus_target: ['bonus_to', 'affects', 'stat'],
         bonus_value: ['bonus', 'modifier'],
+        kind: ['type', 'item_type', 'category', 'tipo'],
+        attack: ['attack_check', 'attack_skill', 'skill', 'check', 'ataque'],
+        damage: ['damage_dice', 'dmg', 'dano'],
+        damage_type: ['damageType', 'tipo_de_dano'],
+        range: ['reach', 'alcance'],
+        effect: ['on_use', 'use_effect', 'heal', 'healing', 'efeito'],
+        effect_resource: ['effectResource', 'restores', 'resource'],
+        effect_mode: ['effectMode'],
+        value: ['price', 'cost', 'worth', 'preco', 'valor'],
+    },
+    item_use: {
+        sheet: [...SHEET_ALIASES, 'user', 'attacker', 'wielder'],
+        item: ['weapon', 'item_name', 'name', 'arma', 'objeto'],
+        target: ['against', 'opponent', 'vs', 'alvo', 'defender', 'target_sheet', 'on'],
+        dc: ['difficulty', 'cd', 'dificuldade'],
+        apply: ['apply_effect', 'effect_mode'],
+        resource: ['apply_resource', 'damage_resource', 'target_resource'],
     },
     sheet_ability: {
         sheet: SHEET_ALIASES,
@@ -399,6 +416,15 @@ const ARG_FIXES = {
             input.item = input.name;
             delete input.name;
         }
+    },
+    item_use: input => {
+        const apply = foldText(input.apply ?? '');
+        if (input.apply === false || ['none', 'nao', 'no', 'roll_only'].includes(apply)) input.apply = 'none';
+        else if (input.apply === true || ['dano', 'damage', 'hurt', 'attack'].includes(apply)) input.apply = 'damage';
+        else if (apply) delete input.apply;
+        const mode = foldText(input.mode ?? '');
+        if (input.advantage === true || ['vantagem', 'adv'].includes(mode)) input.mode = 'advantage';
+        else if (input.disadvantage === true || ['desvantagem', 'dis'].includes(mode)) input.mode = 'disadvantage';
     },
     ability_use: input => {
         const apply = foldText(input.apply ?? '');
@@ -1007,7 +1033,7 @@ export function buildToolDefinitions({ fs, lore, system, map, campaign }) {
         {
             name: 'sheet_item',
             group: TOOL_GROUPS.system,
-            description: 'Add, update or remove an item on a sheet (weapons, armor, potions, keys, loot). "slot" equips it on a body part (see system_info section "items") or puts it in the backpack ("mochila"); an item\'s bonus (e.g. +2 Defesa) only counts while it is equipped. Use quantity_delta to consume or gain (e.g. -1 potion; at 0 the item disappears). For "update"/"remove", pass the current name in "item".',
+            description: 'Add, update or remove an item on a sheet. Types: "weapon" (attack = skill/attribute rolled to hit, damage = dice like "1d8+FOR" or "3d6", damage_type, range), "armor" (use bonus_target "Defesa"), "consumable" (effect = dice like "2d4+2" applied when used, healing by default, spends 1: potions, bombs, food), "tool", "other". "slot" equips it on a body part (see system_info section "items") or puts it in the backpack ("mochila"); bonuses only count while equipped. "value" is the price in the user\'s currency. Use quantity_delta to consume or gain. For "update"/"remove", pass the current name in "item". To attack with a weapon or drink a potion, use item_use.',
             inputSchema: {
                 type: 'object',
                 properties: {
@@ -1021,6 +1047,15 @@ export function buildToolDefinitions({ fs, lore, system, map, campaign }) {
                     slot: { type: 'string', description: 'Body slot to equip it on (e.g. "Torso", "Mão principal") or "mochila" for the backpack.' },
                     bonus_target: { type: 'string', description: 'Stat or skill the item improves while equipped, e.g. "Defesa" or "Pontaria".' },
                     bonus_value: { type: 'integer', description: 'Size of that bonus, e.g. 2. Use 0 to remove the bonus.' },
+                    kind: { type: 'string', enum: ['weapon', 'armor', 'consumable', 'tool', 'other'], description: 'Item type.' },
+                    attack: { type: 'string', description: 'Weapon: skill or attribute rolled to hit, e.g. "Luta", "Pontaria", "Força".' },
+                    damage: { type: 'string', description: 'Weapon: damage dice, e.g. "1d8+FOR", "3d6", "2d6+2".' },
+                    damage_type: { type: 'string', description: 'Weapon: e.g. "corte", "perfuração", "fogo".' },
+                    range: { type: 'string', description: 'Weapon: e.g. "corpo a corpo", "30 m".' },
+                    effect: { type: 'string', description: 'Effect when used: dice like "2d4+2" (applied to a resource) or a short text.' },
+                    effect_resource: { type: 'string', description: 'Resource the effect changes (default: the first one, usually Vida), e.g. "Mana".' },
+                    effect_mode: { type: 'string', enum: ['heal', 'damage', 'none'], description: '"heal" adds (default), "damage" subtracts (bombs, poison), "none" only rolls/describes.' },
+                    value: { type: 'integer', description: 'Price in the user\'s currency (for shops and loot).' },
                 },
             },
             run: (args, context) => system.editItem(args.sheet, {
@@ -1033,6 +1068,15 @@ export function buildToolDefinitions({ fs, lore, system, map, campaign }) {
                 slot: args.slot,
                 bonusTarget: args.bonus_target,
                 bonusValue: args.bonus_value,
+                kind: args.kind,
+                attack: args.attack,
+                damage: args.damage,
+                damageType: args.damage_type,
+                range: args.range,
+                effect: args.effect,
+                effectResource: args.effect_resource,
+                effectMode: args.effect_mode,
+                value: args.value,
                 runId: context.runId,
             }),
             summarize: (args, result) => {
@@ -1041,6 +1085,37 @@ export function buildToolDefinitions({ fs, lore, system, map, campaign }) {
                 const verb = { added: 'Deu', stacked: 'Somou', updated: 'Mudou', removed: 'Tirou', used_up: 'Acabou' }[result.action] ?? 'Mudou';
                 return `${verb} o item "${name}"${where} de ${result.sheet}`;
             },
+        },
+
+        {
+            name: 'item_use',
+            group: TOOL_GROUPS.system,
+            description: 'Use an item from a sheet. WEAPON: rolls its attack check against the target\'s defense (or a dc) and, on a hit, rolls its damage (a critical success doubles the damage dice) and subtracts it from the target\'s Vida (apply "none" to only roll). CONSUMABLE (potion, bomb, food) or any item with an effect: rolls the effect, applies it to the user (or to "target") and spends 1. Read "read_this": the sheets are already updated, do not apply it again.',
+            inputSchema: {
+                type: 'object',
+                properties: {
+                    sheet: SHEET_PARAM,
+                    item: { type: 'string', description: 'Item name, e.g. "Espada Longa" or "Poção de Cura".' },
+                    target: { type: 'string', description: 'Target sheet: who is attacked (weapon) or who receives the effect (consumable; default: the user).' },
+                    dc: { type: 'integer', description: 'Weapon attack against a fixed difficulty (target without a sheet).' },
+                    mode: { type: 'string', enum: ['normal', 'advantage', 'disadvantage'], description: 'Default "normal".' },
+                    bonus: { type: 'integer', description: 'Situational bonus or penalty to the attack.' },
+                    apply: { type: 'string', enum: ['damage', 'none'], description: 'Weapon: "damage" (default with a target) applies the damage; "none" only rolls.' },
+                    resource: { type: 'string', description: 'Resource the weapon damage hits (default: the first one, usually Vida).' },
+                },
+                required: ['item'],
+            },
+            run: (args, context) => system.useItem(args.sheet, {
+                item: args.item,
+                target: args.target,
+                dc: args.dc,
+                mode: args.mode ?? 'normal',
+                bonus: args.bonus,
+                apply: args.apply,
+                resource: args.resource,
+                runId: context.runId,
+            }),
+            summarize: (args, result) => result.summary,
         },
 
         // ---------- mapa ----------

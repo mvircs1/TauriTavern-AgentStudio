@@ -45,7 +45,7 @@ describe('Skill agent-studio', () => {
         const storage = createStorage();
         const lore = new LorebookService(storage, () => ({ backupsPerBook: 20 }));
         const definitions = buildToolDefinitions({ fs: new StudioFS(storage), lore, system: new SystemService(storage, lore) });
-        assert.equal(definitions.length, 40);
+        assert.equal(definitions.length, 41);
         const missing = definitions.map(d => d.name).filter(name => !everything.includes('`' + name + '`'));
         assert.deepEqual(missing, [], `ferramentas sem menção na Skill: ${missing.join(', ')}`);
         // O mapa rápido do SKILL.md (lido sempre) cita todas.

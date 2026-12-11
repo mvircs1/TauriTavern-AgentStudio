@@ -2,7 +2,9 @@
 
 import { DICE_PRESETS } from './dice.js';
 import { sharePlayerRoll } from './chat-rolls.js';
-import { abbreviation, ATTITUDES, formatModifier, KINDS } from './system.js';
+import { abbreviation, ATTITUDES, formatModifier, ITEM_KINDS, itemLabel, KINDS } from './system.js';
+
+const KIND_ICONS = { weapon: 'fa-khanda', armor: 'fa-shield-halved', consumable: 'fa-flask', tool: 'fa-screwdriver-wrench' };
 import { confirmDialog, promptText } from './ui.js';
 import { errorMessage, escapeHtml, LOG_PREFIX } from './util.js';
 
@@ -580,13 +582,49 @@ export class SystemView {
             ...sheet.stats.map(stat => ({ id: stat.id, name: stat.name })),
             ...sheet.skills.map(skill => ({ id: skill.id, name: skill.name })),
         ];
+        const checks = [...definition.skills, ...definition.attributes];
+        const option = (value, label, selected) => `<option value="${escapeHtml(value)}"${selected ? ' selected' : ''}>${escapeHtml(label)}</option>`;
         const form = item => `
-            <div class="agst-sys-form agst-item-form" data-item-id="${escapeHtml(item?.id ?? 'new')}">
+            <div class="agst-sys-form agst-item-form" data-item-id="${escapeHtml(item?.id ?? 'new')}" data-kind="${escapeHtml(item?.kind ?? 'other')}">
                 <div class="agst-item-form-row">
                     <input type="text" class="text_pole" data-item-field="name" maxlength="60" placeholder="Nome (ex.: Espada longa)" value="${escapeHtml(item?.name ?? '')}">
                     <label class="agst-sys-inline">Qtd. <input type="number" class="text_pole agst-number" data-item-field="quantity" min="0" value="${item?.quantity ?? 1}"></label>
                 </div>
-                <textarea class="text_pole" data-item-field="description" rows="2" placeholder="Descrição (dano, propriedades, valor…)">${escapeHtml(item?.description ?? '')}</textarea>
+                <textarea class="text_pole" data-item-field="description" rows="2" placeholder="Descrição (aparência, propriedades, história…)">${escapeHtml(item?.description ?? '')}</textarea>
+                <div class="agst-ability-grid">
+                    <label>Tipo
+                        <select class="text_pole" data-item-field="kind">
+                            ${Object.entries(ITEM_KINDS).map(([id, label]) => option(id, label, (item?.kind ?? 'other') === id)).join('')}
+                        </select>
+                    </label>
+                    <label>Valor (${escapeHtml(definition.currency)})
+                        <input type="number" class="text_pole" data-item-field="value" min="0" value="${item?.value ?? 0}">
+                    </label>
+                </div>
+                <div class="agst-ability-grid agst-if-weapon">
+                    <label>Teste de ataque
+                        <select class="text_pole" data-item-field="attack">
+                            <option value="">(sem teste: sempre acerta)</option>
+                            ${checks.map(check => option(check.id, check.name, item?.attack === check.id)).join('')}
+                        </select>
+                    </label>
+                    <label>Dano <input type="text" class="text_pole" data-item-field="damage" maxlength="60" placeholder="1d8+FOR, 3d6…" value="${escapeHtml(item?.damage ?? '')}"></label>
+                    <label>Tipo de dano <input type="text" class="text_pole" data-item-field="damageType" maxlength="40" placeholder="corte, fogo…" value="${escapeHtml(item?.damageType ?? '')}"></label>
+                    <label>Alcance <input type="text" class="text_pole" data-item-field="range" maxlength="40" placeholder="corpo a corpo, 30 m…" value="${escapeHtml(item?.range ?? '')}"></label>
+                </div>
+                <div class="agst-ability-grid agst-if-effect">
+                    <label>Efeito ao usar <input type="text" class="text_pole" data-item-field="effect" maxlength="300" placeholder="2d4+2" value="${escapeHtml(item?.effect ?? '')}"></label>
+                    <label>Em qual recurso
+                        <select class="text_pole" data-item-field="effectResource">
+                            ${definition.resources.map((resource, index) => option(resource.id, resource.name, item?.effectResource ? item.effectResource === resource.id : index === 0)).join('')}
+                        </select>
+                    </label>
+                    <label>Como
+                        <select class="text_pole" data-item-field="effectMode">
+                            ${option('heal', 'recupera', (item?.effectMode ?? 'heal') === 'heal')}${option('damage', 'causa dano', item?.effectMode === 'damage')}${option('none', 'só rola / descreve', item?.effectMode === 'none')}
+                        </select>
+                    </label>
+                </div>
                 <div class="agst-ability-grid">
                     <label>Onde está
                         <select class="text_pole" data-item-field="slot">
@@ -612,11 +650,15 @@ export class SystemView {
         const card = item => `
             <div class="agst-item-card">
                 <div class="agst-item-main">
-                    <div><b>${escapeHtml(item.name)}</b>${item.quantity !== 1 ? ` <span class="agst-muted">×${item.quantity}</span>` : ''}
-                        ${item.bonus ? ` <span class="agst-badge agst-badge-accent">${formatModifier(item.bonus.value)} ${escapeHtml(item.bonus.targetName)}</span>` : ''}</div>
+                    <div>${KIND_ICONS[item.kind] ? `<i class="fa-solid ${KIND_ICONS[item.kind]} agst-item-kind" title="${ITEM_KINDS[item.kind]}"></i> ` : ''}<b>${escapeHtml(item.name)}</b>${item.quantity !== 1 ? ` <span class="agst-muted">×${item.quantity}</span>` : ''}
+                        ${item.bonus ? ` <span class="agst-badge agst-badge-accent">${formatModifier(item.bonus.value)} ${escapeHtml(item.bonus.targetName)}</span>` : ''}
+                        ${item.value ? ` <span class="agst-badge">${item.value} ${escapeHtml(definition.currency)}</span>` : ''}</div>
+                    ${itemLabel(item) ? `<div class="agst-item-stats">${escapeHtml(itemLabel(item))}</div>` : ''}
                     ${item.description ? `<div class="agst-muted">${escapeHtml(item.description)}</div>` : ''}
                 </div>
                 <div class="agst-card-actions">
+                    ${item.kind === 'weapon' && (item.damage || item.attack) ? `<button type="button" class="agst-icon-button agst-roll" data-sys-action="use-item" data-item-id="${escapeHtml(item.id)}" title="Atacar: rola o ataque e o dano"><i class="fa-solid fa-khanda"></i></button>` : ''}
+                    ${item.kind !== 'weapon' && item.effect ? `<button type="button" class="agst-icon-button agst-roll" data-sys-action="use-item" data-item-id="${escapeHtml(item.id)}" title="Usar${item.kind === 'consumable' ? ' (gasta 1)' : ''}"><i class="fa-solid fa-flask"></i></button>` : ''}
                     ${!item.slot || item.quantity > 1 ? `
                     <button type="button" class="agst-icon-button" data-sys-action="item-qty" data-item-id="${escapeHtml(item.id)}" data-delta="-1" title="−1 (usar/gastar)"><i class="fa-solid fa-minus"></i></button>
                     <button type="button" class="agst-icon-button" data-sys-action="item-qty" data-item-id="${escapeHtml(item.id)}" data-delta="1" title="+1"><i class="fa-solid fa-plus"></i></button>` : ''}
@@ -656,7 +698,15 @@ export class SystemView {
             slot: value('slot') || null,
             bonusTarget: value('bonusTarget') || null,
             bonusValue: value('bonusValue') || 0,
+            kind: value('kind') || 'other',
+            value: value('value') || 0,
         };
+        if (input.kind === 'weapon') {
+            Object.assign(input, { attack: value('attack') || null, damage: value('damage'), damageType: value('damageType'), range: value('range') });
+        }
+        if (input.kind !== 'weapon') {
+            Object.assign(input, { effect: value('effect'), effectResource: value('effectResource') || null, effectMode: value('effectMode') || 'heal' });
+        }
         if (id === 'new') await this.system.editItem(this.selectedId, { action: 'add', ...input });
         else await this.system.editItem(this.selectedId, { action: 'update', item: id, ...input });
         this.editingItem = null;
@@ -813,6 +863,17 @@ export class SystemView {
                     sharePlayerRoll(result);
                     break;
                 }
+                case 'use-item': {
+                    const sheet = this.data.sheets.find(entry => entry.id === this.selectedId);
+                    const entry = sheet?.items.find(item => item.id === button.dataset.itemId);
+                    if (!entry) return;
+                    const result = await this.system.useItem(this.selectedId, { item: entry.id, apply: 'none' });
+                    toastr.info(result.summary, entry.kind === 'weapon' ? 'Ataque' : 'Item');
+                    this.activity.add({ tool: 'ui_roll', ok: true, summary: result.summary });
+                    sharePlayerRoll(result);
+                    await this.render();
+                    break;
+                }
                 case 'free-roll': {
                     const expression = this.body.querySelector('[data-role="free-dice"]')?.value.trim();
                     if (!expression) {
@@ -944,6 +1005,10 @@ export class SystemView {
                 const numeric = ['fixedCount', 'sides', 'defaultScore'].includes(key);
                 await this.system.setDice({ [key]: numeric ? Number(target.value) : target.value });
                 await this.render();
+                return;
+            }
+            if (target.matches('[data-item-field="kind"]')) {
+                target.closest('.agst-item-form').dataset.kind = target.value;
                 return;
             }
             // Campos do formulário de habilidade só valem ao tocar em Salvar.

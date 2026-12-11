@@ -35,7 +35,7 @@ Para receber uma versão nova, use o botão de **atualizar** da extensão em Ext
 
 ## Configuração (uma vez)
 
-1. Em **Extensões**, abra a seção **Agent Studio**. O status deve mostrar "40 de 40 ferramentas registradas no Agent".
+1. Em **Extensões**, abra a seção **Agent Studio**. O status deve mostrar "41 de 41 ferramentas registradas no Agent".
 2. Em **Profile do Agent**, deixe selecionado **Agent Studio Writer (cópia do default-writer)** e toque em **Liberar ferramentas**.
    - O modelo só enxerga as ferramentas que estão liberadas no Profile ativo. O `default-writer` não pode ser editado, por isso o plugin cria uma cópia dele já com as ferramentas.
    - Se você já tem um Profile próprio, escolha ele na lista e libere as ferramentas nele.
@@ -133,6 +133,21 @@ e a conta completa, com a origem de cada número:
 ```
 
 O resultado é sempre um de `SUCCESS`, `FAILURE`, `CRITICAL SUCCESS` (20 natural) ou `CRITICAL FAILURE` (1 natural), com a margem. Itens equipados e condições já entram na conta. Assim a IA não precisa somar nada nem adivinhar qual dado vale, que era onde ela se confundia. As habilidades (`ability_use`) também voltam com um resumo: acertou ou errou, quanto custou, quanto o efeito rolou e como ficou a Vida do alvo.
+
+## Armas, armaduras e consumíveis
+
+Cada item tem um **tipo** e um **valor** (preço na sua moeda):
+
+- **Arma**: teste de ataque (uma perícia ou atributo, como Luta ou Pontaria), **dano** em dados (`1d8+FOR`, `3d6`), tipo de dano (corte, fogo…) e alcance.
+- **Armadura**: use o bônus quando equipado (ex.: +3 Defesa).
+- **Consumível** (poção, bomba, comida): um **efeito** em dados (`2d4+2`) que recupera ou tira de um recurso (Vida por padrão). Usar gasta um.
+- **Ferramenta** e **Outro**: só descrição, bônus e valor.
+
+Na ficha, o botão ⚔ da arma rola o ataque e o dano, e o 🧪 do consumível usa o item em você. Os dois resultados vão para a caixa de mensagem.
+
+A IA usa `item_use`:
+- com uma arma, rola o ataque contra a Defesa do alvo e, se acertar, rola o dano e tira da Vida dele. Um **crítico dobra os dados do dano**;
+- com um consumível, aplica o efeito em quem usa (ou num alvo) e gasta um.
 
 ## Dinheiro, descanso e outras coisas da ficha
 
@@ -252,7 +267,7 @@ O mapa começa vazio e **não há local inicial**: a IA cria os lugares quando a
 | `sheet_update` | Muda valores, bônus de estatística, notas e nome, ou vincula e desvincula a ficha de um lorebook |
 | `sheet_resource` | Dano, cura ou gasto de Vida, Mana etc. |
 | `sheet_ability` | Cria, edita ou remove uma habilidade de uma ficha |
-| `sheet_item` | Dá, equipa, guarda na mochila, consome ou remove itens |
+| `sheet_item` | Cria itens (arma com ataque e dano, armadura, consumível com efeito, valor), equipa, guarda na mochila, consome ou remove |
 | `ability_use` | Usa uma habilidade: paga o custo, rola o teste contra a Defesa do alvo e rola o efeito, podendo aplicar dano ou cura |
 | `sheet_delete` | Exclui a ficha de um NPC |
 | `system_roll` | Teste com o método de dados do usuário contra uma CD ou contra a Defesa de outra ficha, com vantagem ou desvantagem. Volta com o resultado pronto (SUCCESS/FAILURE, margem) e a conta. Também faz teste resistido (`against_check`) e rolagem secreta (`secret`) |
@@ -260,6 +275,7 @@ O mapa começa vazio e **não há local inicial**: a IA cria os lugares quando a
 | `sheet_money` | Ganha, gasta ou paga dinheiro de uma ficha para outra |
 | `sheet_rest` | Descanso longo ou curto de uma, várias ou todas as fichas |
 | `roll_dice` | Rola uma expressão livre (`2d6+3`, `1d100`, `1d8+FOR`) |
+| `item_use` | Ataca com uma arma (ataque + dano no alvo, crítico dobra os dados) ou usa um consumível (efeito + gasta 1) |
 | `map_look` | Mostra onde o jogador está (ou outro lugar): caminho, resumo, detalhes, segredo, saídas e quem está lá |
 | `map_create` | Cria um lugar (mundo, região ou local), já com moradores, conexões e entradas de lorebook |
 | `map_update` | Muda um lugar: textos, pai, moradores, entradas de lorebook vinculadas, conhecido ou não |
@@ -296,7 +312,7 @@ Os lorebooks continuam sendo os arquivos normais do SillyTavern. O plugin só us
 
 ## Desenvolvimento
 
-- `node --test dev/core.test.mjs dev/system.test.mjs dev/skill.test.mjs dev/robust-undo.test.mjs dev/abilities.test.mjs dev/dice-items.test.mjs dev/map.test.mjs dev/swipes.test.mjs dev/campaign.test.mjs dev/basics.test.mjs` (ou `node --test "dev/*.test.mjs"`) roda os testes da lógica: estúdio, lorebooks, backups, registro das ferramentas, sistema de RPG, condições, mapa, campanha, swipes e Skill. Eles usam simulações do SillyTavern e da API do TauriTavern 2.4.0.
+- `node --test dev/core.test.mjs dev/system.test.mjs dev/skill.test.mjs dev/robust-undo.test.mjs dev/abilities.test.mjs dev/dice-items.test.mjs dev/map.test.mjs dev/swipes.test.mjs dev/campaign.test.mjs dev/basics.test.mjs dev/items.test.mjs` (ou `node --test "dev/*.test.mjs"`) roda os testes da lógica: estúdio, lorebooks, backups, registro das ferramentas, sistema de RPG, condições, mapa, campanha, swipes e Skill. Eles usam simulações do SillyTavern e da API do TauriTavern 2.4.0.
 - Ao mudar ferramentas, atualize o `skill/agent-studio/SKILL.md` e a `version` dele. O teste da Skill falha se alguma ferramenta não estiver citada lá.
 - `dev/harness.html` é uma página de teste da interface fora do app. Para usar, sirva a pasta do projeto (por exemplo `python -m http.server`) e abra `/dev/harness.html`.
 - `docs/` guarda as anotações da pesquisa sobre o TauriTavern e o modo Agent.

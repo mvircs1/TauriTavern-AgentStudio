@@ -1,7 +1,7 @@
 ---
 name: agent-studio
 description: Guia das ferramentas do Agent Studio. Cobre o estúdio de arquivos persistente (studio_*), os lorebooks/World Info (lorebook_*) e o sistema de RPG com fichas, Vida/Mana, Defesa, perícias com treinamento, habilidades, itens/equipamento e testes de dados, dinheiro, descanso, condições (system_*, sheet_*, ability_use, roll_dice), combate, missões e tempo (combat, quest, game_time), e o mapa do mundo em três níveis com a posição do jogador (map_*). Leia no começo de qualquer run em que o usuário fale de lore, notas, organizar informações, lorebook, ficha, atributos, perícias, habilidades, magias, itens, equipamento, dano, cura, combate, iniciativa, condição, dinheiro, compra, descanso, missão, tempo, teste de dado, lugares, viagem ou mapa.
-version: 0.9.0
+version: 0.10.0
 author: mvircs1
 tags: [agent-studio, rpg, lorebook, world-info, map]
 ---
@@ -34,7 +34,8 @@ Depois de usar as ferramentas, escreva a resposta da história normalmente no se
 | Passar o tempo, mudar o clima | `game_time` |
 | Usar uma habilidade (gasta custo, rola teste e efeito) | `ability_use` |
 | Dar, editar ou tirar uma habilidade de um personagem | `sheet_ability` |
-| Dar, equipar, guardar, consumir ou tirar itens | `sheet_item` |
+| Criar armas, armaduras, poções e outros itens; equipar, guardar, tirar | `sheet_item` |
+| Atacar com uma arma, beber uma poção, usar um item | `item_use` |
 | Causar dano, curar ou gastar mana | `sheet_resource` |
 | Criar um NPC com ficha | `sheet_create` |
 | Mudar atributos, perícias, bônus de Defesa, notas ou vincular a lorebook | `sheet_update` |
@@ -57,7 +58,7 @@ Depois de usar as ferramentas, escreva a resposta da história normalmente no se
 1. **Use as ferramentas, não invente.** Vida, Mana, dinheiro, itens, resultados de dado e lore vêm das ferramentas.
 2. **Leia `read_this`** no resultado de testes, habilidades, dinheiro e descanso: é a frase final do que aconteceu. Narre exatamente isso. Não refaça contas nem role de novo.
 3. **O bloco `[Estado do jogo]`** perto do fim do prompt (hora, Vida/Mana, condições e dinheiro do jogador, combate, missões) está sempre certo. Prefira esses números aos de mensagens antigas.
-4. **Atualize na hora** o que a história mudar: dano e cura (`sheet_resource`), dinheiro (`sheet_money`), itens (`sheet_item`), condições (`sheet_condition`), lugar (`map_move`), tempo (`game_time`), missões (`quest`).
+4. **Atualize na hora** o que a história mudar: dano e cura (`sheet_resource`), armas e poções (`item_use`), dinheiro (`sheet_money`), itens (`sheet_item`), condições (`sheet_condition`), lugar (`map_move`), tempo (`game_time`), missões (`quest`).
 5. **`[🎲 ...]` na mensagem do jogador** é uma rolagem que ele fez: use o resultado.
 6. Em combate, **um turno por vez**, e `combat {"action": "next"}` depois de cada criatura agir.
 

@@ -184,10 +184,16 @@ function normalizeDefinition(stored) {
     };
 }
 
+/** Tipos de item. Arma: ataque + dano. Consumível: efeito ao usar (gasta 1). */
+export const ITEM_KINDS = Object.freeze({ weapon: 'Arma', armor: 'Armadura', consumable: 'Consumível', tool: 'Ferramenta', other: 'Outro' });
+const MAX_ITEM_TEXT = 60;
+
 function normalizeItem(item) {
     const bonus = item?.bonus && item.bonus.target && Number.isFinite(Number(item.bonus.value)) && Number(item.bonus.value) !== 0
         ? { target: String(item.bonus.target), value: Math.trunc(Number(item.bonus.value)) }
         : null;
+    const text = (value, max = MAX_ITEM_TEXT) => String(value ?? '').normalize('NFC').trim().slice(0, max);
+    const kind = ITEM_KINDS[item?.kind] ? item.kind : 'other';
     return {
         id: String(item?.id ?? generateId('i')),
         name: String(item?.name ?? 'Item'),
@@ -195,6 +201,17 @@ function normalizeItem(item) {
         quantity: Number.isFinite(Number(item?.quantity)) ? Math.max(0, Math.trunc(Number(item.quantity))) : 1,
         slot: item?.slot ? String(item.slot) : null,
         bonus,
+        kind,
+        // Arma
+        attack: item?.attack ? String(item.attack) : null,
+        damage: text(item?.damage),
+        damageType: text(item?.damageType, 40),
+        range: text(item?.range, 40),
+        // Consumível (ou qualquer item com efeito ao usar)
+        effect: text(item?.effect, MAX_EFFECT),
+        effectResource: item?.effectResource ? String(item.effectResource) : null,
+        effectMode: ['heal', 'damage', 'none'].includes(item?.effectMode) ? item.effectMode : 'heal',
+        value: Number.isFinite(Number(item?.value)) && Number(item.value) > 0 ? Math.trunc(Number(item.value)) : 0,
     };
 }
 
@@ -331,7 +348,7 @@ function toChangeList(input) {
  * @param {{ attributes: any[], skills: any[], stats: any[] }} view
  * @param {(sides: number) => number} rollDie
  */
-export function rollExpression(expression, view, rollDie) {
+export function rollExpression(expression, view, rollDie, { critical = false } = {}) {
     const text = String(expression ?? '').normalize('NFC').trim();
     if (!text || text.length > 120) return null;
     const terms = text.replace(/\s+/g, '').split(/(?=[+-])/);
@@ -344,9 +361,10 @@ export function rollExpression(expression, view, rollDie) {
         if (!term) return null;
         const dice = /^(\d*)d(\d+)$/i.exec(term);
         if (dice) {
-            const count = dice[1] ? Number(dice[1]) : 1;
+            const baseCount = dice[1] ? Number(dice[1]) : 1;
             const sides = Number(dice[2]);
-            if (count < 1 || count > 100 || sides < 2 || sides > 1000) return null;
+            if (baseCount < 1 || baseCount > 100 || sides < 2 || sides > 1000) return null;
+            const count = critical ? baseCount * 2 : baseCount;
             const rolls = Array.from({ length: count }, () => rollDie(sides));
             const sum = rolls.reduce((a, b) => a + b, 0);
             total += sign * sum;
@@ -376,10 +394,32 @@ export function rollExpression(expression, view, rollDie) {
 /** Item no formato compacto que a IA recebe. */
 function itemToolView(item) {
     const result = { name: item.name };
+    if (item.kind && item.kind !== 'other') result.type = item.kind;
     if (item.quantity !== 1) result.quantity = item.quantity;
     if (item.description) result.description = item.description;
     if (item.bonus) result.bonus = `${formatModifier(item.bonus.value)} ${item.bonus.targetName}`;
+    if (item.kind === 'weapon') {
+        if (item.attackName) result.attack_with = item.attackName;
+        if (item.damage) result.damage = `${item.damage}${item.damageType ? ` ${item.damageType}` : ''}`;
+        if (item.range) result.range = item.range;
+    }
+    if (item.effect) {
+        const dice = /\d*d\d+/i.test(item.effect);
+        result.on_use = dice && item.effectMode !== 'none'
+            ? `${item.effectMode === 'damage' ? 'damage' : 'restores'} ${item.effect} ${item.effectResourceName ?? ''}`.trim()
+            : item.effect;
+    }
+    if (item.value) result.value = item.value;
     return result;
+}
+
+/** "Espada Longa: Luta, 1d8+FOR corte" */
+export function itemLabel(item) {
+    if (item.kind === 'weapon') {
+        return [item.attackName, item.damage ? `${item.damage}${item.damageType ? ` ${item.damageType}` : ''}` : null, item.range].filter(Boolean).join(' · ');
+    }
+    if (item.effect) return `${item.effectMode === 'damage' ? 'dano' : item.effectMode === 'none' ? 'efeito' : 'recupera'} ${item.effect}${item.effectResourceName ? ` ${item.effectResourceName}` : ''}`;
+    return '';
 }
 
 /** Habilidade no formato compacto que a IA recebe. */
@@ -854,6 +894,19 @@ export class SystemService {
                 slot: slot?.id ?? null,
                 slotName: slot?.name ?? null,
                 bonus: entry.bonus ? { target: entry.bonus.target, targetName: targetName(entry.bonus.target), value: entry.bonus.value } : null,
+                kind: entry.kind ?? 'other',
+                attack: entry.attack,
+                attackName: entry.attack ? checkName(entry.attack) : null,
+                damage: entry.damage ?? '',
+                damageType: entry.damageType ?? '',
+                range: entry.range ?? '',
+                effect: entry.effect ?? '',
+                effectResource: entry.effectResource,
+                effectResourceName: entry.effectResource
+                    ? definition.resources.find(r => r.id === entry.effectResource)?.name ?? null
+                    : (entry.effect ? definition.resources[0]?.name ?? null : null),
+                effectMode: entry.effectMode ?? 'heal',
+                value: entry.value ?? 0,
             };
         });
         const conditionList = conditions.map(entry => ({
@@ -970,6 +1023,8 @@ export class SystemService {
             }
             if (wants('items')) {
                 result.body_slots = definition.slots.map(slot => ({ name: slot.name, description: slot.description }));
+                result.item_types = 'weapon (attack check + damage dice, used with item_use), armor (bonus to Defesa while equipped), consumable (effect dice on use, spends 1: potions, bombs), tool, other.';
+                result.currency = definition.currency;
             }
             return result;
         });
@@ -1715,6 +1770,46 @@ export class SystemService {
                 entry.slot = this.requireItem(KINDS.slots, input.slot).id;
             }
         }
+        const textField = (key, max = MAX_ITEM_TEXT) => {
+            if (input[key] !== undefined && input[key] !== null) entry[key] = String(input[key]).normalize('NFC').trim().slice(0, max);
+        };
+        if (input.kind !== undefined && input.kind !== null && input.kind !== '') {
+            const wanted = normalizeName(input.kind);
+            const kinds = { arma: 'weapon', weapon: 'weapon', armadura: 'armor', armor: 'armor', escudo: 'armor', shield: 'armor', consumivel: 'consumable', consumable: 'consumable', pocao: 'consumable', potion: 'consumable', ferramenta: 'tool', tool: 'tool', outro: 'other', other: 'other', misc: 'other' };
+            const kind = kinds[wanted] ?? Object.keys(ITEM_KINDS).find(key => normalizeName(ITEM_KINDS[key]) === wanted);
+            if (!kind) throw new Error(`Unknown item type "${input.kind}". Use: weapon, armor, consumable, tool, other.`);
+            entry.kind = kind;
+        }
+        textField('damage');
+        textField('damageType', 40);
+        textField('range', 40);
+        textField('effect', MAX_EFFECT);
+        if (input.damage && input.kind === undefined && entry.kind === 'other') entry.kind = 'weapon';
+        if (input.effect && input.kind === undefined && entry.kind === 'other') entry.kind = 'consumable';
+        if (entry.damage && !/^[\s\dd+\-a-zÀ-ÿ]+$/i.test(entry.damage)) throw new Error(`Invalid damage "${entry.damage}". Use dice like "1d8+FOR" or "3d6".`);
+        if (input.attack !== undefined) {
+            if (input.attack === null || input.attack === '' || ['none', 'nenhum'].includes(normalizeName(input.attack))) entry.attack = null;
+            else {
+                const found = findByName(this.definition.skills, input.attack)
+                    ?? findByName(this.definition.attributes, input.attack)
+                    ?? findByName(this.definition.stats, input.attack);
+                if (!found) {
+                    const names = [...this.definition.skills, ...this.definition.attributes].map(item => item.name).join(', ');
+                    throw new Error(`Unknown attack check "${input.attack}" for the weapon. Use a skill or attribute: ${names}.`);
+                }
+                entry.attack = found.id;
+            }
+        }
+        if (input.effectResource !== undefined) {
+            entry.effectResource = input.effectResource ? this.requireItem(KINDS.resources, input.effectResource).id : null;
+        }
+        if (input.effectMode !== undefined && input.effectMode !== null && input.effectMode !== '') {
+            const mode = normalizeName(input.effectMode);
+            entry.effectMode = ['damage', 'dano', 'harm'].includes(mode) ? 'damage' : ['none', 'nenhum', 'text', 'texto'].includes(mode) ? 'none' : 'heal';
+        }
+        if (input.value !== undefined && input.value !== null && input.value !== '') {
+            entry.value = toInt(input.value, 'value', { min: 0, max: MONEY_MAX });
+        }
         if (input.bonusTarget !== undefined || input.bonusValue !== undefined) {
             const value = input.bonusValue === undefined || input.bonusValue === null || input.bonusValue === ''
                 ? (entry.bonus?.value ?? 0)
@@ -1789,6 +1884,117 @@ export class SystemService {
             }
             await finish(items.map(entry => (entry.id === current.id ? updated : entry)));
             return { sheet: sheetItem.sheet.name, action: 'updated', item: describeEntry(updated.id) };
+        });
+    }
+
+    // ---------- usar item (atacar com arma, usar consumível) ----------
+
+    /**
+     * Arma: rola o ataque (perícia da arma) contra a Defesa do alvo ou uma CD; se acertar, rola o dano
+     * (crítico dobra os dados) e tira da Vida do alvo (apply "damage", o padrão com alvo).
+     * Consumível/item com efeito: rola o efeito, aplica em quem usa (ou no alvo) e gasta 1.
+     */
+    useItem(reference, { item: itemRef, target, dc, mode = 'normal', bonus = 0, apply, resource: applyResource, runId } = {}) {
+        return this.run(async () => {
+            const scope = this.scope();
+            const owner = await this.resolve(reference, scope);
+            const view = this.view(owner);
+            const entry = findByName(view.items, itemRef);
+            if (!entry) {
+                throw new Error(`Item "${itemRef ?? ''}" not found on ${view.name}. Items: ${view.items.map(i => i.name).join(', ') || 'none'}.`);
+            }
+            const story = [];
+            const summary = [];
+            const result = { sheet: view.name, item: entry.name };
+
+            if (entry.kind === 'weapon') {
+                if (!entry.damage && !entry.attack) throw new Error(`"${entry.name}" has no attack or damage. Set them with sheet_item (attack, damage).`);
+                if (!entry.slot) result.note = `${entry.name} is in the backpack (not equipped). If that matters, equip it first with sheet_item.`;
+                let check = null;
+                if (entry.attack) {
+                    check = await this.performCheck(view, { check: entry.attack, dc, against: target, mode, bonus, scope });
+                    result.attack = check;
+                }
+                const hit = !check || check.success !== false;
+                const critical = check?.outcome === 'CRITICAL SUCCESS';
+                let damage = null;
+                if (hit && entry.damage) {
+                    damage = rollExpression(entry.damage, view, sides => this.die(sides), { critical });
+                    if (!damage) throw new Error(`The damage "${entry.damage}" of ${entry.name} is invalid. Fix it with sheet_item.`);
+                    result.damage = { expression: entry.damage, total: damage.total, detail: damage.detail, type: entry.damageType || undefined, critical: critical || undefined };
+                }
+                story.push(`${view.name} attacks${target ? ` ${target}` : ''} with ${entry.name}`);
+                summary.push(`${entry.name} (${view.name}${target ? ` → ${target}` : ''})`);
+                if (check) {
+                    const versus = check.against ? `${check.against.stat} ${check.dc}` : check.dc !== undefined ? `DC ${check.dc}` : 'no DC';
+                    story.push(`${hit ? 'HIT' : 'MISS'}: ${check.outcome} (total ${check.total} vs ${versus})`);
+                    summary.push(check.summary.replace(`${check.check} de ${view.name}: `, `${check.check}: `));
+                }
+                if (damage) {
+                    story.push(`damage ${entry.damage}${critical ? ' (critical: dice doubled)' : ''} = ${damage.total}${entry.damageType ? ` ${entry.damageType}` : ''}`);
+                    summary.push(`dano ${damage.detail}${critical ? ' (crítico)' : ''}`);
+                }
+                const applyMode = apply ?? (target ? 'damage' : 'none');
+                if (damage && target && applyMode === 'damage') {
+                    const recipient = await this.resolve(target, scope);
+                    const resourceDefinition = applyResource ? this.requireItem(KINDS.resources, applyResource) : this.definition.resources[0];
+                    if (resourceDefinition) {
+                        await this.captureSheet(runId, recipient, scope);
+                        const value = recipient.sheet.resources[resourceDefinition.id] ?? { current: resourceDefinition.defaultMax, max: resourceDefinition.defaultMax };
+                        const after = Math.max(0, value.current - damage.total);
+                        recipient.sheet.resources[resourceDefinition.id] = { ...value, current: after };
+                        await this.persist(recipient, scope);
+                        result.applied = { type: 'damage', sheet: recipient.sheet.name, resource: resourceDefinition.name, before: value.current, after, max: value.max };
+                        story.push(`applied: ${resourceDefinition.name} of ${recipient.sheet.name} ${value.current} → ${after}/${value.max}${after === 0 ? ' (reached 0!)' : ''}`);
+                        summary.push(`${resourceDefinition.name} de ${recipient.sheet.name} ${value.current} → ${after}`);
+                    }
+                } else if (check && !hit) {
+                    story.push('no damage');
+                }
+                result.hit = hit;
+            } else {
+                if (!entry.effect) throw new Error(`"${entry.name}" has no effect to use. Give it one with sheet_item (effect), or just narrate it.`);
+                const rolled = /\d*d\d+/i.test(entry.effect) ? rollExpression(entry.effect, view, sides => this.die(sides)) : null;
+                story.push(`${view.name} uses ${entry.name}${target ? ` on ${target}` : ''}`);
+                summary.push(`${entry.name} (${view.name}${target ? ` → ${target}` : ''})`);
+                if (rolled && entry.effectMode !== 'none') {
+                    const recipient = target ? await this.resolve(target, scope) : owner;
+                    const resourceDefinition = entry.effectResource
+                        ? this.definition.resources.find(r => r.id === entry.effectResource)
+                        : this.definition.resources[0];
+                    if (resourceDefinition) {
+                        if (recipient.sheet.id !== owner.sheet.id) await this.captureSheet(runId, recipient, scope);
+                        await this.captureSheet(runId, owner, scope);
+                        const value = recipient.sheet.resources[resourceDefinition.id] ?? { current: resourceDefinition.defaultMax, max: resourceDefinition.defaultMax };
+                        const after = entry.effectMode === 'damage'
+                            ? Math.max(0, value.current - rolled.total)
+                            : Math.min(value.max, value.current + rolled.total);
+                        recipient.sheet.resources[resourceDefinition.id] = { ...value, current: after };
+                        if (recipient.sheet.id !== owner.sheet.id) await this.persist(recipient, scope);
+                        result.effect = { expression: entry.effect, total: rolled.total, detail: rolled.detail };
+                        result.applied = { type: entry.effectMode, sheet: recipient.sheet.name, resource: resourceDefinition.name, before: value.current, after, max: value.max };
+                        story.push(`${entry.effect} rolled ${rolled.total}: ${resourceDefinition.name} of ${recipient.sheet.name} ${value.current} → ${after}/${value.max}`);
+                        summary.push(`${rolled.detail}; ${resourceDefinition.name} de ${recipient.sheet.name} ${value.current} → ${after}`);
+                    }
+                } else {
+                    result.effect = { text: entry.effect, total: rolled?.total };
+                    story.push(`effect: ${entry.effect}${rolled ? ` (rolled ${rolled.total})` : ''}`);
+                }
+                // Consumível gasta 1.
+                if (entry.kind === 'consumable') {
+                    await this.captureSheet(runId, owner, scope);
+                    const items = owner.sheet.items ?? [];
+                    const left = Math.max(0, entry.quantity - 1);
+                    owner.sheet.items = left ? items.map(i => (i.id === entry.id ? { ...i, quantity: left } : i)) : items.filter(i => i.id !== entry.id);
+                    result.remaining = left;
+                    story.push(left ? `${left} ${entry.name} left` : `that was the last ${entry.name}`);
+                }
+                await this.persist(owner, scope);
+            }
+            result.read_this = `${story.join('; ')}. Sheets are already updated: narrate exactly this and do not apply it again.`;
+            result.summary = summary.join('; ');
+            this.emit({ type: 'roll', result });
+            return result;
         });
     }
 
