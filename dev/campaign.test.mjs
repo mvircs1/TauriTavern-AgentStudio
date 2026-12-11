@@ -152,7 +152,7 @@ describe('bloco de estado no prompt', () => {
 
     test('mostra tempo, Vida/Mana e condições do jogador, combate e missões; some quando desligado', async () => {
         const { call, statePrompt, settings } = await setup({ dice: [15, 8] });
-        assert.equal(await statePrompt.refresh(), '[Estado do jogo (Agent Studio, sempre atual; use estes números)]\nAria: Vida 10/10, Mana 10/10 · Defesa 10');
+        assert.equal(await statePrompt.refresh(), '[Estado do jogo (Agent Studio, sempre atual; use estes números)]\nAria: Vida 10/10, Mana 10/10 · Defesa 10 · 0 Moedas');
         await call('game_time', { set_time: '14:30', set_day: 3 });
         await call('sheet_resource', { sheet: 'Aria', resource: 'Vida', delta: -4 });
         await call('sheet_condition', { sheet: 'Aria', name: 'Envenenado', target: 'checks', value: -2, rounds: 3 });
@@ -163,7 +163,7 @@ describe('bloco de estado no prompt', () => {
         assert.equal(text, [
             '[Estado do jogo (Agent Studio, sempre atual; use estes números)]',
             'Tempo: Dia 3, 14:30 (tarde)',
-            'Aria: Vida 6/10, Mana 10/10 · Defesa 10 · condições: Envenenado (-2 todos os testes, 3 rodadas)',
+            'Aria: Vida 6/10, Mana 10/10 · Defesa 10 · condições: Envenenado (-2 todos os testes, 3 rodadas) · 0 Moedas',
             'COMBATE, rodada 1. Ordem: ▶Aria (13), Goblin (8). Vez de: Aria.', // 15 - 2 (Envenenado)
             '  Goblin: Vida 10/10, Mana 10/10 · Defesa 10',
             'Missões ativas: Resgatar Mira (falta: Achar o porão)',

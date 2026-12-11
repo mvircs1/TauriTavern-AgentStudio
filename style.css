@@ -1393,3 +1393,37 @@
     min-width: 0;
     overflow-wrap: anywhere;
 }
+
+/* ---------- Dinheiro, disposição e rolador livre (ficha) ---------- */
+
+.agst-sheet-extra {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 14px;
+    margin: 4px 0 2px;
+}
+
+.agst-money,
+.agst-attitude,
+.agst-free-roll {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin: 0;
+}
+
+.agst-money .text_pole {
+    width: 90px;
+    margin: 0;
+}
+
+.agst-attitude .text_pole {
+    width: 140px;
+    margin: 0;
+}
+
+.agst-free-roll .text_pole {
+    width: 110px;
+    margin: 0;
+}

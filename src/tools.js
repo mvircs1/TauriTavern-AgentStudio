@@ -216,7 +216,7 @@ const ARG_ALIASES = {
     sheet_list: {},
     sheet_read: { sheet: [...SHEET_ALIASES, 'name'] },
     sheet_create: { name: ['character', 'sheet', 'sheet_name', 'title'], link_lorebook: ['linkLorebook', 'lorebook_entry', 'link'] },
-    sheet_update: { sheet: SHEET_ALIASES, link_lorebook: ['linkLorebook', 'lorebook_entry', 'link'], unlink_lorebook: ['unlinkLorebook', 'unlink'] },
+    sheet_update: { sheet: SHEET_ALIASES, attitude: ['disposition', 'relationship', 'mood', 'disposicao', 'atitude'], link_lorebook: ['linkLorebook', 'lorebook_entry', 'link'], unlink_lorebook: ['unlinkLorebook', 'unlink'] },
     sheet_resource: { sheet: [...SHEET_ALIASES, 'name', 'target'], resource: ['stat', 'resource_name', 'pool', 'type'], delta: ['amount', 'change', 'diff', 'value'], set: ['value_set', 'new_value', 'to'] },
     sheet_delete: { sheet: [...SHEET_ALIASES, 'name'] },
     system_roll: {
@@ -228,6 +228,24 @@ const ARG_ALIASES = {
         mode: ['roll_mode'],
         bonus: ['modifier', 'situational_bonus', 'extra'],
         extra_dice: ['extraDice', 'dice_bonus', 'bonus_dice', 'dados_extras'],
+        against_check: ['againstCheck', 'opposed_by', 'opposed_check', 'contested_by', 'resist_with', 'target_check'],
+        secret: ['hidden', 'gm_roll', 'blind', 'secreto'],
+    },
+    sheet_money: {
+        sheet: [...SHEET_ALIASES, 'from', 'payer'],
+        delta: ['amount', 'change', 'value', 'gold', 'coins', 'quantia'],
+        set: ['new_value', 'total'],
+        to: ['recipient', 'pay_to', 'give_to', 'para'],
+        reason: ['for', 'motivo', 'note'],
+    },
+    sheet_rest: {
+        sheet: [...SHEET_ALIASES, 'sheets', 'who', 'characters'],
+        kind: ['type', 'rest', 'tipo', 'duration'],
+    },
+    roll_dice: {
+        expression: ['dice', 'formula', 'roll', 'notation', 'expr', 'dados'],
+        sheet: [...SHEET_ALIASES, 'character'],
+        secret: ['hidden', 'gm_roll', 'blind', 'secreto'],
     },
     sheet_item: {
         sheet: [...SHEET_ALIASES, 'owner'],
@@ -280,7 +298,7 @@ const ARG_ALIASES = {
     map_search: { query: QUERY_ALIASES },
     map_delete: { place: ['location', 'name', 'lugar'] },
     sheet_condition: {
-        sheet: [...SHEET_ALIASES, 'character', 'target'],
+        sheet: [...SHEET_ALIASES, 'character'],
         name: ['condition', 'status', 'effect', 'condicao', 'nome'],
         target: ['applies_to', 'affects', 'on', 'stat', 'skill', 'alvo'],
         value: ['modifier', 'bonus', 'penalty', 'mod', 'valor'],
@@ -414,6 +432,21 @@ const ARG_FIXES = {
             if (typeof input[key] === 'string' && /[;\n]/.test(input[key])) input[key] = input[key].split(/[;\n]/).map(item => item.trim()).filter(Boolean);
             if (typeof input[key] === 'number') input[key] = [String(input[key])];
         }
+    },
+    sheet_money: input => {
+        // "spend": 10 / "gain": 20 viram delta com o sinal certo.
+        if (input.delta === undefined && input.set === undefined) {
+            const lose = input.spend ?? input.pay ?? input.cost ?? input.price ?? input.gastar ?? input.pagar;
+            const gain = input.gain ?? input.earn ?? input.receive ?? input.loot ?? input.ganhar;
+            if (lose !== undefined) input.delta = -Math.abs(Number(lose));
+            else if (gain !== undefined) input.delta = Math.abs(Number(gain));
+        }
+    },
+    sheet_rest: input => {
+        const kind = foldText(input.kind ?? '');
+        if (['curto', 'short_rest', 'breve', 'pausa', 'quick'].includes(kind)) input.kind = 'short';
+        else if (kind && kind !== 'short') input.kind = 'long';
+        if (Array.isArray(input.sheet) && input.sheet.length === 1) input.sheet = input.sheet[0];
     },
     system_roll: input => {
         const mode = foldText(input.mode ?? '');
@@ -832,6 +865,7 @@ export function buildToolDefinitions({ fs, lore, system, map, campaign }) {
                     sheet: SHEET_PARAM,
                     name: { type: 'string', description: 'New name.' },
                     notes: { type: 'string', description: 'New notes (replaces the old ones).' },
+                    attitude: { type: 'string', description: 'How this NPC feels about the player now: hostil, desconfiado, neutro, amigável, aliado (or a short free text). Update it when the relationship changes.' },
                     attributes: ATTRIBUTE_VALUES,
                     skills: SKILL_VALUES,
                     stats: STAT_VALUES,
@@ -843,6 +877,7 @@ export function buildToolDefinitions({ fs, lore, system, map, campaign }) {
             run: (args, context) => system.updateSheet(args.sheet, {
                 name: args.name,
                 notes: args.notes,
+                attitude: args.attitude,
                 attributes: args.attributes,
                 skills: args.skills,
                 stats: args.stats,
@@ -949,6 +984,8 @@ export function buildToolDefinitions({ fs, lore, system, map, campaign }) {
                     mode: { type: 'string', enum: ['normal', 'advantage', 'disadvantage'], description: 'Default "normal".' },
                     bonus: { type: 'integer', description: 'Situational bonus or penalty (e.g. +2 for good tools, -2 for darkness).' },
                     extra_dice: { type: 'integer', description: 'Extra dice for this roll (+1 or -1), for dice methods with several dice.' },
+                    against_check: { type: 'string', description: 'OPPOSED roll: with "against", the target rolls this skill/attribute too (e.g. sneaking vs "Percepção", grappling vs "Atletismo"); the higher total wins, a tie goes to the target.' },
+                    secret: { type: 'boolean', description: 'Narrator-only roll (e.g. the player\'s perception of a hidden trap): you get the result but must not reveal the roll or the numbers.' },
                     reason: { type: 'string', description: 'Short description of what is being attempted.' },
                 },
                 required: ['check'],
@@ -958,6 +995,8 @@ export function buildToolDefinitions({ fs, lore, system, map, campaign }) {
                 dc: args.dc,
                 against: args.against,
                 againstStat: args.against_stat,
+                againstCheck: args.against_check,
+                secret: args.secret === true,
                 mode: args.mode ?? 'normal',
                 bonus: args.bonus,
                 extraDice: args.extra_dice,
@@ -1162,6 +1201,55 @@ export function buildToolDefinitions({ fs, lore, system, map, campaign }) {
             },
             run: args => map.search({ query: args.query, limit: args.limit }),
             summarize: (args, result) => `Buscou "${args.query}" no mapa (${result.results.length})`,
+        },
+        {
+            name: 'sheet_money',
+            group: TOOL_GROUPS.system,
+            description: 'Money of a sheet (the currency name is the user\'s, e.g. "Moedas"). "delta": gain (positive) or spend (negative); "set" for an exact amount; with "to", pay that amount to another sheet (shop, bribe, reward between characters). Spending more than the sheet has is refused. Update it every time the story involves buying, selling, paying, looting or receiving money.',
+            inputSchema: {
+                type: 'object',
+                properties: {
+                    sheet: SHEET_PARAM,
+                    delta: { type: 'integer', description: 'Change: 30 (gain) or -15 (spend). With "to": the amount paid.' },
+                    set: { type: 'integer', description: 'Exact new amount (instead of delta).' },
+                    to: { type: 'string', description: 'Another sheet that receives the money.' },
+                    reason: { type: 'string', description: 'What it was for, e.g. "espada curta".' },
+                },
+            },
+            run: (args, context) => system.money(args.sheet, { delta: args.delta, set: args.set, to: args.to, reason: args.reason, runId: context.runId }),
+            summarize: (args, result) => result.summary,
+        },
+        {
+            name: 'sheet_rest',
+            group: TOOL_GROUPS.system,
+            description: 'Rest for one sheet, several, or "all" sheets in the scene. "long" (a night\'s sleep, default): every resource back to its maximum and conditions with a duration end. "short" (a pause of about an hour): each resource recovers half of its maximum. Then advance the clock with game_time.',
+            inputSchema: {
+                type: 'object',
+                properties: {
+                    sheet: { type: 'string', description: 'Sheet name, or "all". Default: the player.' },
+                    sheets: { type: 'array', items: { type: 'string', description: 'Sheet name.' }, description: 'Several sheets at once.' },
+                    kind: { type: 'string', enum: ['long', 'short'], description: 'Default "long".' },
+                },
+            },
+            run: (args, context) => system.rest(args.sheets?.length ? args.sheets : args.sheet, { kind: args.kind ?? 'long', runId: context.runId }),
+            summarize: (args, result) => result.summary,
+        },
+        {
+            name: 'roll_dice',
+            group: TOOL_GROUPS.system,
+            description: 'Roll a free dice expression that is not a check: damage without an ability ("1d8+2"), random tables and chances ("1d100", "1d6"), loot ("3d6" coins). With "sheet", attribute/skill names can be used as terms ("1d8+FOR"). Use the total exactly as returned; never invent numbers. For checks against a difficulty use system_roll instead.',
+            inputSchema: {
+                type: 'object',
+                properties: {
+                    expression: { type: 'string', description: 'Dice and numbers, e.g. "2d6+3", "1d100", "d20-1", "1d8+FOR".' },
+                    sheet: { type: 'string', description: 'Sheet whose attributes/skills may appear in the expression (optional).' },
+                    reason: { type: 'string', description: 'What it is for, e.g. "dano da queda".' },
+                    secret: { type: 'boolean', description: 'Narrator-only: do not reveal the roll.' },
+                },
+                required: ['expression'],
+            },
+            run: args => system.rollDice({ expression: args.expression, sheet: args.sheet, reason: args.reason, secret: args.secret === true }),
+            summarize: (args, result) => result.summary,
         },
         {
             name: 'sheet_condition',

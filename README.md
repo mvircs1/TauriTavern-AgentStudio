@@ -35,13 +35,13 @@ Para receber uma versão nova, use o botão de **atualizar** da extensão em Ext
 
 ## Configuração (uma vez)
 
-1. Em **Extensões**, abra a seção **Agent Studio**. O status deve mostrar "37 de 37 ferramentas registradas no Agent".
+1. Em **Extensões**, abra a seção **Agent Studio**. O status deve mostrar "40 de 40 ferramentas registradas no Agent".
 2. Em **Profile do Agent**, deixe selecionado **Agent Studio Writer (cópia do default-writer)** e toque em **Liberar ferramentas**.
    - O modelo só enxerga as ferramentas que estão liberadas no Profile ativo. O `default-writer` não pode ser editado, por isso o plugin cria uma cópia dele já com as ferramentas.
    - Se você já tem um Profile próprio, escolha ele na lista e libere as ferramentas nele.
    - Quando uma atualização traz ferramentas novas, o **Agent Studio Writer** recebe elas sozinho. Um Profile seu precisa ser liberado de novo.
 3. **Segure o botão Agent**, perto do campo de mensagem, e escolha **Agent Studio Writer** em *Active Profile*.
-   - A Skill `agent-studio` é instalada sozinha. Ela ensina o Agent a usar as ferramentas: quando rolar dados, como atualizar Vida e Mana, como organizar o estúdio e os lorebooks. O arquivo está em [`skill/agent-studio/SKILL.md`](skill/agent-studio/SKILL.md).
+   - A Skill `agent-studio` é instalada sozinha: um `SKILL.md` curto com as regras principais e três arquivos em `references/` (RPG, mundo, lorebook e estúdio) que a IA lê quando precisa. Ela ensina o Agent a usar as ferramentas: quando rolar dados, como atualizar Vida e Mana, como organizar o estúdio e os lorebooks. O arquivo está em [`skill/agent-studio/SKILL.md`](skill/agent-studio/SKILL.md).
    - A seção **Diagnóstico**, nas configurações da extensão, mostra se o Profile tem todas as ferramentas e se a Skill está instalada.
 4. Ative o modo Agent e converse normalmente. Alguns pedidos que funcionam:
    - "organize o que sabemos sobre o reino no estúdio"
@@ -133,6 +133,26 @@ e a conta completa, com a origem de cada número:
 ```
 
 O resultado é sempre um de `SUCCESS`, `FAILURE`, `CRITICAL SUCCESS` (20 natural) ou `CRITICAL FAILURE` (1 natural), com a margem. Itens equipados e condições já entram na conta. Assim a IA não precisa somar nada nem adivinhar qual dado vale, que era onde ela se confundia. As habilidades (`ability_use`) também voltam com um resumo: acertou ou errou, quanto custou, quanto o efeito rolou e como ficou a Vida do alvo.
+
+## Dinheiro, descanso e outras coisas da ficha
+
+- **Dinheiro**: cada ficha tem dinheiro, ao lado do nome. O nome da moeda é seu (aba Regras, "Nome da moeda"; vem "Moedas"). A IA usa `sheet_money` para ganhar, gastar ou pagar de uma ficha para outra, e não deixa gastar mais do que tem. O dinheiro do jogador vai no bloco de estado do prompt.
+- **Disposição dos NPCs**: hostil, desconfiado, neutro, amigável, aliado (ou um texto seu). Fica na ficha do NPC e a IA atualiza quando a relação muda.
+- **Descanso**: o botão **Descansar** da ficha faz um descanso longo. A IA tem `sheet_rest`: longo (tudo ao máximo e as condições com duração acabam) ou curto (recupera metade de cada recurso), para uma ficha ou para todos.
+- **Rolador livre**: na ficha, escreva `2d6+3` ou `1d8+FOR` e toque no 🎲. A IA tem `roll_dice` para dano sem habilidade, chances e tabelas (`1d100`).
+- **Teste resistido**: dois personagens disputam (Furtividade contra Percepção, Atletismo contra Atletismo). Os dois rolam, o maior vence e o empate fica com o alvo.
+- **Rolagem secreta**: a IA pode rolar sem contar os números (perceber uma armadilha, notar uma mentira) e mostrar só o que o personagem percebe.
+
+## Suas rolagens vão para o chat
+
+Quando você rola pelo painel (teste ou dados livres), o resultado entra na **caixa de mensagem**, como `[🎲 Furtividade de Aria: 1d20: 14 + 2 (Destreza) = 16 vs CD 15 → SUCESSO (margem +1)]`. Você escreve o resto da ação e manda; a IA vê a rolagem e usa o resultado, sem rolar de novo.
+
+Também dá para rolar sem abrir o painel:
+
+- `/teste Furtividade 15` (perícia e CD), `/teste Atletismo vantagem`;
+- `/dado 2d6+3`, `/dado 1d8+FOR`.
+
+Dá para desligar nas configurações ("Minhas rolagens vão para a caixa de mensagem").
 
 ## Condições
 
@@ -235,8 +255,11 @@ O mapa começa vazio e **não há local inicial**: a IA cria os lugares quando a
 | `sheet_item` | Dá, equipa, guarda na mochila, consome ou remove itens |
 | `ability_use` | Usa uma habilidade: paga o custo, rola o teste contra a Defesa do alvo e rola o efeito, podendo aplicar dano ou cura |
 | `sheet_delete` | Exclui a ficha de um NPC |
-| `system_roll` | Teste com o método de dados do usuário contra uma CD ou contra a Defesa de outra ficha, com vantagem ou desvantagem. Volta com o resultado pronto (SUCCESS/FAILURE, margem) e a conta |
+| `system_roll` | Teste com o método de dados do usuário contra uma CD ou contra a Defesa de outra ficha, com vantagem ou desvantagem. Volta com o resultado pronto (SUCCESS/FAILURE, margem) e a conta. Também faz teste resistido (`against_check`) e rolagem secreta (`secret`) |
 | `sheet_condition` | Põe, muda ou tira condições (modificador e duração em rodadas) |
+| `sheet_money` | Ganha, gasta ou paga dinheiro de uma ficha para outra |
+| `sheet_rest` | Descanso longo ou curto de uma, várias ou todas as fichas |
+| `roll_dice` | Rola uma expressão livre (`2d6+3`, `1d100`, `1d8+FOR`) |
 | `map_look` | Mostra onde o jogador está (ou outro lugar): caminho, resumo, detalhes, segredo, saídas e quem está lá |
 | `map_create` | Cria um lugar (mundo, região ou local), já com moradores, conexões e entradas de lorebook |
 | `map_update` | Muda um lugar: textos, pai, moradores, entradas de lorebook vinculadas, conhecido ou não |
@@ -273,7 +296,7 @@ Os lorebooks continuam sendo os arquivos normais do SillyTavern. O plugin só us
 
 ## Desenvolvimento
 
-- `node --test dev/core.test.mjs dev/system.test.mjs dev/skill.test.mjs dev/robust-undo.test.mjs dev/abilities.test.mjs dev/dice-items.test.mjs dev/map.test.mjs dev/swipes.test.mjs dev/campaign.test.mjs` (ou `node --test "dev/*.test.mjs"`) roda os testes da lógica: estúdio, lorebooks, backups, registro das ferramentas, sistema de RPG, condições, mapa, campanha, swipes e Skill. Eles usam simulações do SillyTavern e da API do TauriTavern 2.4.0.
+- `node --test dev/core.test.mjs dev/system.test.mjs dev/skill.test.mjs dev/robust-undo.test.mjs dev/abilities.test.mjs dev/dice-items.test.mjs dev/map.test.mjs dev/swipes.test.mjs dev/campaign.test.mjs dev/basics.test.mjs` (ou `node --test "dev/*.test.mjs"`) roda os testes da lógica: estúdio, lorebooks, backups, registro das ferramentas, sistema de RPG, condições, mapa, campanha, swipes e Skill. Eles usam simulações do SillyTavern e da API do TauriTavern 2.4.0.
 - Ao mudar ferramentas, atualize o `skill/agent-studio/SKILL.md` e a `version` dele. O teste da Skill falha se alguma ferramenta não estiver citada lá.
 - `dev/harness.html` é uma página de teste da interface fora do app. Para usar, sirva a pasta do projeto (por exemplo `python -m http.server`) e abra `/dev/harness.html`.
 - `docs/` guarda as anotações da pesquisa sobre o TauriTavern e o modo Agent.

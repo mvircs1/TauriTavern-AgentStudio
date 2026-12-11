@@ -17,6 +17,7 @@ export const DEFAULT_SETTINGS = Object.freeze({
     campaignTools: true,
     statePrompt: true,
     stateQuests: true,
+    rollToChat: true,
     undoOnRegenerate: true,
     backupsPerBook: 20,
 });
@@ -78,7 +79,11 @@ export function renderSettingsDrawer({ bridge, panel, storageKind }) {
                 </label>
                 <label class="checkbox_label">
                     <input type="checkbox" data-setting="systemTools">
-                    <span>Sistema: fichas, Vida/Mana, condições e testes de dados</span>
+                    <span>Sistema: fichas, Vida/Mana, dinheiro, condições, descanso e testes de dados</span>
+                </label>
+                <label class="checkbox_label" title="Quando você rola um teste ou dados pelo painel (ou com /teste e /dado), o resultado entra na caixa de mensagem, para você mandar junto e a IA usar.">
+                    <input type="checkbox" data-setting="rollToChat">
+                    <span>Minhas rolagens vão para a caixa de mensagem</span>
                 </label>
                 <label class="checkbox_label" title="Ao regenerar uma resposta ou gerar uma nova swipe, o que o Agent mudou naquela resposta (arquivos, lorebooks, fichas, mapa, campanha) volta ao estado anterior. Ao voltar para uma swipe antiga, o que ela fez é refeito. Também desfaz runs que falham ou são canceladas.">
                     <input type="checkbox" data-setting="undoOnRegenerate">

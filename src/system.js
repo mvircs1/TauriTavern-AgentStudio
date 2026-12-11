@@ -53,6 +53,7 @@ const MAX_EFFECT = 300;
 export const DEFAULT_SYSTEM = Object.freeze({
     version: 1,
     defaultScore: 10,
+    currency: 'Moedas',
     attributes: [
         { id: 'forca', name: 'Força', description: 'Poder físico: levantar, empurrar, golpear, quebrar.' },
         { id: 'destreza', name: 'Destreza', description: 'Agilidade, reflexos, precisão e equilíbrio.' },
@@ -159,6 +160,7 @@ function normalizeDefinition(stored) {
     return {
         version: 1,
         defaultScore: Number.isFinite(stored.defaultScore) ? stored.defaultScore : 10,
+        currency: typeof stored.currency === 'string' && stored.currency.trim() ? stored.currency.trim().slice(0, 30) : base.currency,
         attributes: Array.isArray(stored.attributes) ? clean(stored.attributes, () => ({})) : base.attributes,
         skills: Array.isArray(stored.skills) ? clean(stored.skills, item => ({ attribute: item.attribute ?? null })) : base.skills,
         resources: Array.isArray(stored.resources)
@@ -197,6 +199,11 @@ function normalizeItem(item) {
 }
 
 const MAX_CONDITIONS = 30;
+const MAX_ATTITUDE = 60;
+const MONEY_MAX = 1_000_000_000;
+/** Disposições sugeridas de um NPC com o jogador (o texto é livre). */
+export const ATTITUDES = ['hostil', 'desconfiado', 'neutro', 'amigável', 'aliado'];
+const ALL_SHEETS = new Set(['all', 'todos', 'todas', 'party', 'grupo', 'everyone']);
 /** Alvos de condição que valem para todo teste. */
 const ALL_CHECKS = new Set(['checks', 'all', 'todos', 'tudo', 'testes', 'todos os testes', 'all checks']);
 
@@ -230,6 +237,14 @@ export function conditionLabel(condition) {
     if (condition.value) bits.push(`${formatModifier(condition.value)} ${condition.targetName ?? condition.target}`);
     if (condition.rounds) bits.push(`${condition.rounds} rodada${condition.rounds === 1 ? '' : 's'}`);
     return bits.length ? `${condition.name} (${bits.join(', ')})` : condition.name;
+}
+
+/** Rolagem secreta do mestre: a IA usa o resultado, mas não conta os números ao jogador. */
+function markSecret(result) {
+    result.secret = true;
+    result.read_this = `SECRET ROLL (only you, the narrator, know it; do not mention the roll or the numbers, show only what the character perceives): ${result.read_this}`;
+    result.summary = `(secreto) ${result.summary}`;
+    return result;
 }
 
 const OUTCOME_PT = {
@@ -268,6 +283,8 @@ function normalizeSheet(sheet) {
         abilities: Array.isArray(sheet.abilities) ? sheet.abilities.map(normalizeAbility) : [],
         items: Array.isArray(sheet.items) ? sheet.items.map(normalizeItem) : [],
         conditions: Array.isArray(sheet.conditions) ? sheet.conditions.map(normalizeCondition) : [],
+        money: Number.isFinite(Number(sheet.money)) ? Math.max(0, Math.trunc(Number(sheet.money))) : 0,
+        attitude: typeof sheet.attitude === 'string' ? sheet.attitude.slice(0, MAX_ATTITUDE) : '',
         link: sheet.link && typeof sheet.link.book === 'string' ? { ...sheet.link } : null,
         updatedAt: sheet.updatedAt ?? null,
     };
@@ -857,6 +874,9 @@ export class SystemService {
             notes: sheet.notes,
             conditions: conditionList,
             checkModifier: conditionBonus('checks'),
+            money: sheet.money ?? 0,
+            currency: definition.currency,
+            attitude: sheet.attitude ?? '',
             attributes,
             skills,
             resources,
@@ -902,6 +922,8 @@ export class SystemService {
         }
         result.backpack = view.items.filter(entry => !entry.slot).map(itemToolView);
         if (view.conditions.length) result.conditions = view.conditions.map(conditionToolView);
+        result.money = `${view.money} ${view.currency}`;
+        if (view.attitude) result.attitude_to_player = view.attitude;
         if (view.link) result.linked_lorebook_entry = view.link;
         if (view.notes) result.notes = view.notes;
         return result;
@@ -972,6 +994,8 @@ export class SystemService {
                     const defense = view.stats.find(s => s.defense);
                     if (defense) entry.defense = `${defense.name} ${defense.total}`;
                     if (view.conditions.length) entry.conditions = view.conditions.map(conditionLabel).join('; ');
+                    if (view.money || view.kind === 'player') entry.money = `${view.money} ${view.currency}`;
+                    if (view.attitude) entry.attitude = view.attitude;
                     if (view.abilities.length) entry.abilities = view.abilities.map(a => a.name).join(', ');
                     if (view.link) entry.linked_lorebook_entry = view.link;
                     return entry;
@@ -1004,7 +1028,8 @@ export class SystemService {
      * `value` também é aceito no lugar de score/bonus; para recursos, `value` sozinho define o atual
      * (ou atual e máximo ao criar).
      */
-    applyChanges(sheet, { name, notes, attributes, skills, resources, stats } = {}, { creating = false } = {}) {
+    applyChanges(sheet, { name, notes, attributes, skills, resources, stats, attitude } = {}, { creating = false } = {}) {
+        if (attitude !== undefined && attitude !== null) sheet.attitude = String(attitude).normalize('NFC').trim().slice(0, MAX_ATTITUDE);
         for (const change of toChangeList(stats)) {
             const stat = this.requireItem(KINDS.stats, change.name ?? change.id);
             sheet.stats = sheet.stats ?? {};
@@ -1303,7 +1328,7 @@ export class SystemService {
      * Rola um teste de perícia, atributo ou estatística conforme o método de rolagem das regras,
      * contra uma CD ou contra a Defesa de outra ficha. Não grava nada.
      */
-    async performCheck(view, { check, dc, against, againstStat, mode = 'normal', bonus = 0, extraDice = 0, scope }) {
+    async performCheck(view, { check, dc, against, againstStat, againstCheck, mode = 'normal', bonus = 0, extraDice = 0, scope }) {
         const wanted = String(check ?? '').normalize('NFC').trim();
         if (!wanted) throw new Error('"check" is required (a skill, attribute or stat name).');
         const skill = findByName(view.skills, wanted);
@@ -1328,7 +1353,14 @@ export class SystemService {
 
         let target = dc === undefined || dc === null || dc === '' ? null : toInt(dc, 'dc', { min: 0, max: 1000 });
         let defense = null;
-        if (target === null && against) {
+        let opposed = null;
+        if (target === null && against && againstCheck) {
+            // Teste resistido: o alvo rola a perícia dele; empate fica com o alvo.
+            const opponent = await this.resolve(against, scope);
+            const theirs = await this.performCheck(this.view(opponent), { check: againstCheck, scope });
+            opposed = { sheet: theirs.sheet, check: theirs.check, total: theirs.total, math: theirs.math };
+            target = theirs.total;
+        } else if (target === null && against) {
             const opponent = await this.resolve(against, scope);
             const opponentView = this.view(opponent);
             const defenseStat = this.defenseOf(opponentView, againstStat);
@@ -1376,13 +1408,16 @@ export class SystemService {
         }
         let outcome = null;
         let margin = null;
+        const succeeded = opposed ? total > target : total >= target;
         if (target !== null) {
             margin = total - target;
-            outcome = total >= target
+            outcome = succeeded
                 ? (natural === 20 ? 'CRITICAL SUCCESS' : 'SUCCESS')
                 : (natural === 1 ? 'CRITICAL FAILURE' : 'FAILURE');
         }
-        const versusEn = defense ? `${defense.stat} ${target} of ${defense.sheet}` : `DC ${target}`;
+        const versusEn = opposed
+            ? `${opposed.sheet}'s ${opposed.check} ${target}, opposed roll; a tie goes to ${opposed.sheet}`
+            : defense ? `${defense.stat} ${target} of ${defense.sheet}` : `DC ${target}`;
         const degree = margin === null ? '' : margin >= 10 ? ', a great success' : margin <= -10 ? ', a bad failure' : Math.abs(margin) <= 1 ? ', by a hair' : '';
         const readThis = outcome
             ? `${view.name} — ${subject.name}: ${outcome}${degree} (total ${total} vs ${versusEn}, margin ${formatModifier(margin)}). `
@@ -1398,9 +1433,10 @@ export class SystemService {
         if (target !== null) {
             result.dc = target;
             result.margin = margin;
-            result.success = total >= target;
+            result.success = succeeded;
         }
         if (defense) result.against = defense;
+        if (opposed) result.opposed_by = opposed;
         Object.assign(result, {
             sheet: view.name,
             check: subject.name,
@@ -1416,19 +1452,148 @@ export class SystemService {
         if (situational) result.situational_bonus = formatModifier(situational);
         if (natural) result.natural = natural;
 
-        const versusPt = defense ? ` vs ${defense.stat} ${target} de ${defense.sheet}` : target !== null ? ` vs CD ${target}` : '';
+        const versusPt = opposed
+            ? ` vs ${opposed.check} de ${opposed.sheet} (${opposed.math})`
+            : defense ? ` vs ${defense.stat} ${target} de ${defense.sheet}` : target !== null ? ` vs CD ${target}` : '';
         result.summary = `${subject.name} de ${view.name}: ${math}${versusPt}`
             + (outcome ? ` → ${OUTCOME_PT[outcome]} (margem ${formatModifier(margin)})` : '')
             + (natural === 20 ? ' (20 natural!)' : natural === 1 ? ' (1 natural!)' : '');
         return result;
     }
 
-    roll(reference, { check, dc, against, againstStat, mode = 'normal', bonus = 0, extraDice = 0, reason } = {}) {
+    roll(reference, { check, dc, against, againstStat, againstCheck, mode = 'normal', bonus = 0, extraDice = 0, reason, secret = false } = {}) {
         return this.run(async () => {
             const scope = this.scope();
             const item = await this.resolve(reference, scope);
-            const result = await this.performCheck(this.view(item), { check, dc, against, againstStat, mode, bonus, extraDice, scope });
+            const result = await this.performCheck(this.view(item), { check, dc, against, againstStat, againstCheck, mode, bonus, extraDice, scope });
             if (reason) result.reason = String(reason).slice(0, 200);
+            if (secret) markSecret(result);
+            this.emit({ type: 'roll', result });
+            return result;
+        });
+    }
+
+    // ---------- dinheiro ----------
+
+    /** Muda a moeda das regras (nome). */
+    setCurrency(name) {
+        return this.run(async () => {
+            const clean = String(name ?? '').normalize('NFC').trim().slice(0, 30);
+            if (!clean) throw new Error('O nome da moeda é obrigatório.');
+            this.definition.currency = clean;
+            await this.saveDefinition();
+            this.emit({ type: 'definition' });
+            return clean;
+        });
+    }
+
+    /** Ganha, gasta ou acerta o dinheiro; com "to", paga de uma ficha para outra. */
+    money(reference, { delta, set, to, reason, runId } = {}) {
+        return this.run(async () => {
+            const scope = this.scope();
+            const item = await this.resolve(reference, scope);
+            const currency = this.definition.currency;
+            const before = item.sheet.money ?? 0;
+            if (to) {
+                const recipient = await this.resolve(to, scope);
+                if (recipient.sheet.id === item.sheet.id) throw new Error('"to" must be another sheet.');
+                const amount = Math.abs(toInt(delta ?? set, 'amount', { min: -MONEY_MAX, max: MONEY_MAX }));
+                if (!amount) throw new Error('Pass the amount in "delta".');
+                if (amount > before) throw new Error(`Not enough money: ${item.sheet.name} has ${before} ${currency}, needs ${amount}.`);
+                await this.captureSheet(runId, item, scope);
+                await this.captureSheet(runId, recipient, scope);
+                const theirBefore = recipient.sheet.money ?? 0;
+                item.sheet.money = before - amount;
+                recipient.sheet.money = Math.min(MONEY_MAX, theirBefore + amount);
+                await this.persist(item, scope);
+                await this.persist(recipient, scope);
+                return {
+                    read_this: `${item.sheet.name} paid ${amount} ${currency} to ${recipient.sheet.name}: ${item.sheet.name} ${before} → ${item.sheet.money}, ${recipient.sheet.name} ${theirBefore} → ${recipient.sheet.money}. Already applied.`,
+                    sheet: item.sheet.name, before, after: item.sheet.money, to: recipient.sheet.name, amount, currency,
+                    summary: `${item.sheet.name} pagou ${amount} ${currency} a ${recipient.sheet.name}${reason ? ` (${String(reason).slice(0, 80)})` : ''}`,
+                };
+            }
+            let after;
+            if (set !== undefined && set !== null && set !== '') after = toInt(set, 'set', { min: 0, max: MONEY_MAX });
+            else if (delta !== undefined && delta !== null && delta !== '') after = before + toInt(delta, 'delta', { min: -MONEY_MAX, max: MONEY_MAX });
+            else throw new Error('Pass "delta" (e.g. -15 to spend, 30 to gain) or "set".');
+            if (after < 0) throw new Error(`Not enough money: ${item.sheet.name} has ${before} ${currency}, the change was ${after - before}. Nothing was changed.`);
+            await this.captureSheet(runId, item, scope);
+            item.sheet.money = Math.min(MONEY_MAX, after);
+            await this.persist(item, scope);
+            const change = item.sheet.money - before;
+            return {
+                read_this: `${item.sheet.name}: ${before} → ${item.sheet.money} ${currency} (${change >= 0 ? '+' : ''}${change}). Already applied.`,
+                sheet: item.sheet.name, before, after: item.sheet.money, currency,
+                summary: `${currency} de ${item.sheet.name}: ${before} → ${item.sheet.money}${reason ? ` (${String(reason).slice(0, 80)})` : ''}`,
+            };
+        });
+    }
+
+    // ---------- descanso ----------
+
+    /**
+     * Descanso longo: recursos no máximo e condições com duração acabam.
+     * Curto: cada recurso recupera metade do máximo (arredondado para cima).
+     */
+    rest(reference, { kind = 'long', runId } = {}) {
+        return this.run(async () => {
+            const scope = this.scope();
+            const long = kind !== 'short';
+            const refs = Array.isArray(reference) ? reference : [reference];
+            let items;
+            if (refs.length === 1 && ALL_SHEETS.has(normalizeName(refs[0] ?? ''))) items = await this.visibleSheets(scope);
+            else {
+                items = [];
+                for (const ref of refs) items.push(await this.resolve(ref, scope));
+            }
+            const results = [];
+            for (const item of items) {
+                await this.captureSheet(runId, item, scope);
+                const view = this.view(item);
+                const changes = [];
+                for (const resource of view.resources) {
+                    const gain = long ? resource.max - resource.current : Math.ceil(resource.max / 2);
+                    const after = Math.min(resource.max, resource.current + Math.max(0, gain));
+                    if (after !== resource.current) changes.push(`${resource.name} ${resource.current} → ${after}/${resource.max}`);
+                    item.sheet.resources[resource.id] = { current: after, max: resource.max };
+                }
+                const ended = long ? (item.sheet.conditions ?? []).filter(c => c.rounds).map(c => c.name) : [];
+                if (ended.length) item.sheet.conditions = item.sheet.conditions.filter(c => !c.rounds);
+                await this.persist(item, scope);
+                results.push({ sheet: item.sheet.name, recovered: changes, conditions_ended: ended });
+            }
+            const label = long ? 'long rest' : 'short rest';
+            return {
+                read_this: `${label}: ${results.map(r => `${r.sheet} (${r.recovered.join(', ') || 'nothing to recover'}${r.conditions_ended.length ? `; ended ${r.conditions_ended.join(', ')}` : ''})`).join('; ')}. Already applied. Advance the clock with game_time if time passed.`,
+                kind: long ? 'long' : 'short',
+                sheets: results,
+                summary: `${long ? 'Descanso longo' : 'Descanso curto'}: ${results.map(r => r.sheet).join(', ')}`,
+            };
+        });
+    }
+
+    // ---------- rolagem livre ----------
+
+    /** Rola uma expressão ("2d6+3", "1d100", "1d8+FOR" com ficha). Não grava nada. */
+    rollDice({ expression, sheet, reason, secret = false } = {}) {
+        return this.run(async () => {
+            const text = String(expression ?? '').normalize('NFC').trim();
+            if (!text) throw new Error('"expression" is required, e.g. "2d6+3" or "1d100".');
+            let view = { name: null, attributes: [], skills: [], stats: [] };
+            if (sheet) view = this.view(await this.resolve(sheet, this.scope()));
+            const rolled = rollExpression(text, view, sides => this.die(sides));
+            if (!rolled) {
+                throw new Error(`Invalid expression "${text}". Use dice and numbers like "2d6+3", "1d100", "d20-1"${sheet ? ', or attribute/skill names of the sheet like "1d8+FOR"' : ' (pass "sheet" to use attribute names)'}.`);
+            }
+            const result = {
+                read_this: `${reason ? `${String(reason).slice(0, 120)}: ` : ''}${text} = ${rolled.total} (${rolled.detail}). This number is final: use it as it is, do not reroll.`,
+                total: rolled.total,
+                expression: text,
+                detail: rolled.detail,
+                summary: `${reason ? `${String(reason).slice(0, 80)}: ` : ''}${view.name ? `${view.name} ` : ''}rolou ${rolled.detail}`,
+            };
+            if (secret) markSecret(result);
             this.emit({ type: 'roll', result });
             return result;
         });

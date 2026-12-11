@@ -12,24 +12,32 @@ export function isSkillApiAvailable() {
     return typeof api?.installImport === 'function' && typeof api?.previewImport === 'function';
 }
 
-async function loadBundledSkill() {
-    const response = await fetch(new URL('../skill/agent-studio/SKILL.md', import.meta.url));
-    if (!response.ok) throw new Error(`Não encontrei o SKILL.md do plugin (HTTP ${response.status}).`);
-    return response.text();
+/** Arquivos da Skill: o SKILL.md (curto, lido sempre) e as referências que a IA lê quando precisa. */
+export const SKILL_FILES = ['SKILL.md', 'references/rpg.md', 'references/mundo.md', 'references/lorebook-estudio.md'];
+
+async function loadBundledFiles() {
+    const files = [];
+    for (const path of SKILL_FILES) {
+        const response = await fetch(new URL(`../skill/agent-studio/${path}`, import.meta.url));
+        if (!response.ok) throw new Error(`Não encontrei ${path} da Skill do plugin (HTTP ${response.status}).`);
+        files.push({ path, content: await response.text() });
+    }
+    return files;
 }
 
 /**
  * Instala a Skill se ela não existir, ou substitui se a instalada for diferente da que vem com o plugin.
- * @param {{ loadContent?: () => Promise<string> }} [options] loadContent é substituível nos testes
+ * @param {{ loadContent?: () => Promise<string>, loadFiles?: () => Promise<{ path: string, content: string }[]> }} [options]
+ *   substituíveis nos testes (loadContent = só o SKILL.md)
  * @returns {Promise<{ status: 'unavailable'|'up-to-date'|'installed'|'replaced'|string }>}
  */
-export async function syncSkill({ loadContent = loadBundledSkill } = {}) {
+export async function syncSkill({ loadContent, loadFiles = loadBundledFiles } = {}) {
     if (!isSkillApiAvailable()) return { status: 'unavailable' };
     const api = skillApi();
-    const content = await loadContent();
+    const files = loadContent ? [{ path: 'SKILL.md', content: await loadContent() }] : await loadFiles();
     const input = {
         kind: 'inlineFiles',
-        files: [{ path: 'SKILL.md', encoding: 'utf8', content, mediaType: 'text/markdown' }],
+        files: files.map(file => ({ path: file.path, encoding: 'utf8', content: file.content, mediaType: 'text/markdown' })),
     };
     const preview = await api.previewImport(input);
     if (preview?.conflict?.kind === 'same') return { status: 'up-to-date' };

@@ -1,7 +1,8 @@
 // Aba "Sistema" do Agent Studio: fichas (jogador e NPCs) e regras (atributos, perícias, recursos).
 
 import { DICE_PRESETS } from './dice.js';
-import { abbreviation, formatModifier, KINDS } from './system.js';
+import { sharePlayerRoll } from './chat-rolls.js';
+import { abbreviation, ATTITUDES, formatModifier, KINDS } from './system.js';
 import { confirmDialog, promptText } from './ui.js';
 import { errorMessage, escapeHtml, LOG_PREFIX } from './util.js';
 
@@ -269,6 +270,9 @@ export class SystemView {
                     <label>Valor inicial dos atributos
                         <input type="number" class="text_pole" data-dice="defaultScore" min="0" max="99" value="${definition.defaultScore}">
                     </label>
+                    <label>Nome da moeda
+                        <input type="text" class="text_pole" data-dice="currency" maxlength="30" value="${escapeHtml(definition.currency)}">
+                    </label>
                 </div>
                 <div class="agst-muted agst-sys-hint">
                     Teste de perícia = <b>${escapeHtml(skillExample)}</b> (${keepText}) ${escapeHtml(attributeText)} + treinamento + modificador extra + itens.
@@ -435,6 +439,21 @@ export class SystemView {
                     <div class="agst-sheet-head">
                         <input type="text" class="text_pole agst-sheet-name" data-sheet-field="name" maxlength="60" value="${escapeHtml(selected.name)}" aria-label="Nome">
                         <span class="agst-badge">${LOCATION_LABELS[selected.location]}</span>
+                    </div>
+                    <div class="agst-sheet-extra">
+                        <label class="agst-money" title="Dinheiro (${escapeHtml(selected.currency)})"><i class="fa-solid fa-coins"></i>
+                            <input type="number" class="text_pole agst-number" data-sheet-field="money" min="0" value="${selected.money}" aria-label="${escapeHtml(selected.currency)}">
+                            <span class="agst-muted">${escapeHtml(selected.currency)}</span>
+                        </label>
+                        ${selected.location !== 'player' ? `<label class="agst-attitude" title="Como este NPC se sente sobre o jogador"><i class="fa-solid fa-handshake"></i>
+                            <input type="text" class="text_pole" data-sheet-field="attitude" list="agst-attitudes" maxlength="60" placeholder="disposição" value="${escapeHtml(selected.attitude)}">
+                            <datalist id="agst-attitudes">${ATTITUDES.map(a => `<option value="${a}"></option>`).join('')}</datalist>
+                        </label>` : ''}
+                        <span class="agst-spacer"></span>
+                        <span class="agst-free-roll">
+                            <input type="text" class="text_pole" data-role="free-dice" maxlength="60" placeholder="2d6+3" aria-label="Rolar dados">
+                            <button type="button" class="agst-icon-button agst-roll" data-sys-action="free-roll" title="Rolar a expressão (pode usar atributos: 1d8+FOR)"><i class="fa-solid fa-dice"></i></button>
+                        </span>
                     </div>
                     <div class="agst-sys-section-head">
                         <h5>Recursos</h5>
@@ -791,6 +810,19 @@ export class SystemView {
                     const show = result.natural === 20 ? toastr.success : result.natural === 1 ? toastr.warning : toastr.info;
                     show(result.summary, 'Teste');
                     this.activity.add({ tool: 'ui_roll', ok: true, summary: result.summary });
+                    sharePlayerRoll(result);
+                    break;
+                }
+                case 'free-roll': {
+                    const expression = this.body.querySelector('[data-role="free-dice"]')?.value.trim();
+                    if (!expression) {
+                        toastr.info('Escreva os dados, por exemplo 2d6+3.');
+                        return;
+                    }
+                    const result = await this.system.rollDice({ expression, sheet: this.selectedId });
+                    toastr.info(result.summary, 'Dados');
+                    this.activity.add({ tool: 'ui_roll', ok: true, summary: result.summary });
+                    sharePlayerRoll(result);
                     break;
                 }
                 case 'link': {
@@ -897,6 +929,16 @@ export class SystemView {
                 await this.render();
                 return;
             }
+            if (target.dataset.dice === 'currency') {
+                await this.system.setCurrency(target.value);
+                await this.render();
+                return;
+            }
+            if (target.matches('[data-sheet-field="money"]')) {
+                await this.system.money(this.selectedId, { set: Math.max(0, Number(target.value) || 0) });
+                await this.render();
+                return;
+            }
             if (target.dataset.dice) {
                 const key = target.dataset.dice;
                 const numeric = ['fixedCount', 'sides', 'defaultScore'].includes(key);
@@ -917,6 +959,7 @@ export class SystemView {
             const changes = {
                 name: { name: value },
                 notes: { notes: value },
+                attitude: { attitude: value },
                 attr: { attributes: [{ id, score: value }] },
                 skill: { skills: [{ id, bonus: value }] },
                 'res-current': { resources: [{ id: res, current: value }] },

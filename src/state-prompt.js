@@ -42,6 +42,8 @@ export class StatePrompt {
             if (sheet.resources) bits.push(sheet.resources);
             if (sheet.defense) bits.push(sheet.defense);
             if (sheet.conditions) bits.push(`condições: ${sheet.conditions}`);
+            if (sheet.kind === 'player' && sheet.money) bits.push(sheet.money);
+            if (sheet.attitude) bits.push(`disposição: ${sheet.attitude}`);
             return `${sheet.name}: ${bits.join(' · ') || 'sem dados'}`;
         };
         const player = sheets.find(sheet => sheet.kind === 'player');

@@ -6,6 +6,7 @@
 // 5) Campanha por chat: relógio do jogo, combate (iniciativa e rodadas) e missões, com o estado no prompt.
 
 import { ActivityLog } from './src/activity.js';
+import { registerRollCommands } from './src/chat-rolls.js';
 import { CampaignService } from './src/campaign.js';
 import { LorebookService } from './src/lorebook.js';
 import { MapService } from './src/map.js';
@@ -109,6 +110,7 @@ async function init() {
     const drawer = renderSettingsDrawer({ bridge, panel, storageKind: storage.kind });
     addMenuButton(panel);
     registerSlashCommand(panel);
+    registerRollCommands({ system, activity });
 
     // Trocar de chat muda quais fichas estão visíveis.
     const { eventSource, eventTypes, event_types: legacyEventTypes } = SillyTavern.getContext();
