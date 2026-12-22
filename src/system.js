@@ -23,6 +23,7 @@ import {
     withPreset,
 } from './dice.js';
 import { attackCheckOf, basicAttack, normalizeProfile, numberedNames, parseRole, parseThreat, PROFILE_FIELDS, ROLES, startingValues, THREATS } from './creature.js';
+import { changePower, normalizePower, normalizeSheetPower, POWER_PRESETS, powerInfo, powerText, powerView } from './power.js';
 import { DEFAULT_SYSTEM, KINDS, normalizeName, uniqueDefinitionId } from './system-definition.js';
 import { SystemLibrary } from './system-library.js';
 import { createSerialQueue, generateId, LOG_PREFIX } from './util.js';
@@ -48,7 +49,7 @@ const MAX_FIELD_VALUE = 500;
 const MAX_EFFECT = 300;
 const MAX_COPIES = 20;
 /** Partes da ficha que dependem do sistema em uso. */
-const VALUE_FIELDS = ['attributes', 'skills', 'resources', 'stats', 'training'];
+const VALUE_FIELDS = ['attributes', 'skills', 'resources', 'stats', 'training', 'power'];
 
 /** Regras em texto para a IA, de acordo com o método de rolagem atual. */
 export function rulesText(definition) {
@@ -246,6 +247,7 @@ function normalizeSheet(sheet) {
         resources: sheet.resources && typeof sheet.resources === 'object' ? structuredClone(sheet.resources) : {},
         stats: sheet.stats && typeof sheet.stats === 'object' ? { ...sheet.stats } : {},
         training: sheet.training && typeof sheet.training === 'object' ? { ...sheet.training } : {},
+        power: normalizeSheetPower(sheet.power),
         abilities: Array.isArray(sheet.abilities) ? sheet.abilities.map(normalizeAbility) : [],
         items: Array.isArray(sheet.items) ? sheet.items.map(normalizeItem) : [],
         conditions: Array.isArray(sheet.conditions) ? sheet.conditions.map(normalizeCondition) : [],
@@ -612,6 +614,23 @@ export class SystemService {
         });
     }
 
+    /** Troca a configuração do sistema de poder (a tela manda tudo junto). */
+    setPower(power) {
+        return this.run(async () => {
+            this.definition.power = normalizePower(power);
+            await this.saveDefinition();
+            this.emit({ type: 'definition' });
+            return this.definition.power;
+        });
+    }
+
+    /** Começa de um modelo pronto e liga. Valores das fichas com o mesmo nome continuam. */
+    applyPowerPreset(presetId) {
+        const preset = POWER_PRESETS[presetId];
+        if (!preset) return Promise.reject(new Error('Modelo desconhecido.'));
+        return this.setPower({ ...preset.power, enabled: true });
+    }
+
     resetDefinition() {
         return this.run(async () => {
             this.definition = structuredClone(DEFAULT_SYSTEM);
@@ -958,6 +977,7 @@ export class SystemService {
             skills,
             resources,
             stats,
+            power: powerView(definition.power, sheet.power),
             abilities,
             items,
             updatedAt: sheet.updatedAt,
@@ -973,6 +993,7 @@ export class SystemService {
             kind: view.kind,
             location: view.location,
             ...npcToolView(view, { full: true }),
+            ...(view.power ? { power: powerText(view.power) || 'not set yet: set it with sheet_update "power"' } : {}),
             resources: view.resources.map(r => ({ name: r.name, current: r.current, max: r.max })),
             stats: view.stats.map(s => {
                 const stat = { name: s.name, total: s.total, bonus: s.bonus };
@@ -1045,6 +1066,7 @@ export class SystemService {
                     return stat;
                 });
             }
+            if (definition.power.enabled && (wants('power') || wants('rules'))) result.power_system = powerInfo(definition.power);
             if (wants('abilities')) {
                 result.ability_fields = definition.abilityFields.map(f => ({ name: f.name, description: f.description }));
             }
@@ -1078,6 +1100,7 @@ export class SystemService {
                     };
                     const defense = view.stats.find(s => s.defense);
                     if (defense) entry.defense = `${defense.name} ${defense.total}`;
+                    if (view.power?.set) entry.power = powerText(view.power, { detail: false });
                     if (view.conditions.length) entry.conditions = view.conditions.map(conditionLabel).join('; ');
                     if (view.money || view.kind === 'player') entry.money = `${view.money} ${view.currency}`;
                     if (view.attitude) entry.attitude = view.attitude;
@@ -1129,6 +1152,11 @@ export class SystemService {
             }
             const profile = Object.fromEntries(PROFILE_FIELDS.filter(field => rest[field] !== undefined && rest[field] !== null).map(field => [field, rest[field]]));
             if (Object.keys(profile).length) sheet.profile = normalizeProfile({ ...sheet.profile, ...profile });
+        }
+        const { power, powerForm, powerMultiplier } = rest;
+        // Sem sistema de poder, o que vier é ignorado: não vale derrubar a ficha inteira por isso.
+        if (this.definition.power.enabled && [power, powerForm, powerMultiplier].some(value => value !== undefined && value !== null)) {
+            sheet.power = changePower(this.definition.power, sheet.power, { changes: toChangeList(power), form: powerForm, multiplier: powerMultiplier });
         }
         if (money !== undefined && money !== null && money !== '') sheet.money = toInt(money, 'money', { min: 0, max: MONEY_MAX });
         if (attitude !== undefined && attitude !== null) sheet.attitude = String(attitude).normalize('NFC').trim().slice(0, MAX_ATTITUDE);

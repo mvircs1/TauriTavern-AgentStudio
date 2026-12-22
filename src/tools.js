@@ -4,6 +4,8 @@
 // Os schemas usam só type/description/properties/required/items/enum (de strings), para funcionar
 // com qualquer provedor (alguns, como o Gemini, recusam "default", "minimum", tipos em array etc.).
 
+import { parseThreat } from './creature.js';
+import { parsePowerNumber } from './power.js';
 import { deepNormalizeStrings, EXTENSION_ID, errorMessage, foldText, LOG_PREFIX } from './util.js';
 
 export const STUDIO_PROFILE_ID = 'agent-studio-writer';
@@ -95,6 +97,23 @@ const STAT_VALUES = {
         required: ['name', 'bonus'],
     },
 };
+const POWER_VALUES = {
+    type: 'array',
+    description: 'How strong they really are, in the user\'s power system (system_info "power_system"). One entry per value, e.g. [{"name": "Poder de Luta", "value": 9000}]. Omit if the user has no power system. Set it for whoever matters in a fight, coherent with the others in the game state, and update it when they grow stronger or weaker.',
+    items: {
+        type: 'object',
+        properties: {
+            name: { type: 'string', description: 'Value name. Optional when the system has only one.' },
+            value: { type: 'number', description: 'Plain number, without thousands separators.' },
+        },
+        required: ['value'],
+    },
+};
+const POWER_PROPERTIES = {
+    power: POWER_VALUES,
+    power_form: { type: 'string', description: 'Current form or transformation, e.g. "Super Saiyajin". "base" ends it.' },
+    power_multiplier: { type: 'number', description: 'What that form multiplies the total power by, e.g. 50.' },
+};
 const ABILITY_PROPERTIES = {
     name: { type: 'string', description: 'Ability name (spell, power, technique, attack).' },
     description: { type: 'string', description: 'What it does, in a few sentences.' },
@@ -177,6 +196,26 @@ function itemInput(args) {
     };
 }
 
+function powerInput(args) {
+    return { power: args.power, powerForm: args.power_form, powerMultiplier: args.power_multiplier };
+}
+
+/** "9000", {"Ninjutsu": 4} ou [{name, value: "9.000"}] → lista com números de verdade. */
+function fixPower(input) {
+    if (input.threat === undefined && typeof input.power === 'string' && parseThreat(input.power)) {
+        input.threat = input.power;
+        delete input.power;
+    }
+    let { power } = input;
+    if (power === undefined || power === null) return;
+    if (typeof power === 'string' && /^\s*[[{]/.test(power)) {
+        try { power = JSON.parse(power); } catch { return; }
+    }
+    if (typeof power !== 'object') power = [{ value: power }];
+    else if (!Array.isArray(power)) power = 'value' in power ? [power] : Object.entries(power).map(([name, value]) => ({ name, value }));
+    input.power = power.map(item => (item && typeof item === 'object' ? { ...item, value: parsePowerNumber(item.value) ?? item.value } : { value: parsePowerNumber(item) ?? item }));
+}
+
 function profileInput(args) {
     return Object.fromEntries(Object.keys(PROFILE_PROPERTIES).map(field => [field, args[field]]));
 }
@@ -244,6 +283,7 @@ const ENTRY_FIELDS_SCHEMA = {
 
 const PATH_ALIASES = ['file_path', 'filepath', 'file', 'filename', 'file_name', 'folder', 'directory', 'dir'];
 const QUERY_ALIASES = ['q', 'text', 'search', 'term', 'keyword', 'keywords'];
+const POWER_ALIASES = ['power_level', 'power_values', 'power_rating', 'poder', 'pdl', 'nivel_de_poder'];
 const SHEET_ALIASES = ['character', 'sheet_name', 'sheet_id', 'who', 'char'];
 
 /** Nomes alternativos de parâmetros, por ferramenta: canônico -> alternativas. */
@@ -287,7 +327,10 @@ const ARG_ALIASES = {
         name: ['character', 'sheet', 'sheet_name', 'title'],
         link_lorebook: ['linkLorebook', 'lorebook_entry', 'link'],
         role: ['papel', 'category', 'faction'],
-        threat: ['threat_level', 'power', 'difficulty', 'cr', 'level', 'ameaca', 'nivel'],
+        threat: ['threat_level', 'difficulty', 'cr', 'level', 'ameaca', 'nivel'],
+        power: POWER_ALIASES,
+        power_form: ['form', 'transformation', 'transformacao', 'forma'],
+        power_multiplier: ['multiplier', 'form_multiplier', 'multiplicador'],
         count: ['quantity', 'copies', 'amount', 'quantidade'],
         type: ['species', 'race', 'creature_type', 'occupation', 'tipo'],
         appearance: ['description', 'looks', 'aparencia', 'descricao'],
@@ -302,7 +345,10 @@ const ARG_ALIASES = {
     sheet_update: {
         sheet: SHEET_ALIASES,
         role: ['papel', 'category', 'faction'],
-        threat: ['threat_level', 'power', 'ameaca'],
+        threat: ['threat_level', 'ameaca'],
+        power: POWER_ALIASES,
+        power_form: ['form', 'transformation', 'transformacao', 'forma'],
+        power_multiplier: ['multiplier', 'form_multiplier', 'multiplicador'],
         type: ['species', 'race', 'creature_type', 'occupation', 'tipo'],
         appearance: ['looks', 'aparencia', 'description'],
         personality: ['traits', 'personalidade'],
@@ -456,6 +502,8 @@ const ENTRY_FIELD_NAMES = new Set([
 
 /** Ajustes específicos depois dos aliases. */
 const ARG_FIXES = {
+    sheet_create: fixPower,
+    sheet_update: fixPower,
     studio_write: input => {
         const mode = foldText(input.mode ?? '');
         if (['add', 'acrescentar', 'anexar', 'adicionar', 'append_to_end', 'a'].includes(mode)) input.mode = 'append';
@@ -933,7 +981,7 @@ export function buildToolDefinitions({ fs, lore, system, map, campaign, bestiary
             inputSchema: {
                 type: 'object',
                 properties: {
-                    section: { type: 'string', enum: ['all', 'rules', 'attributes', 'skills', 'resources', 'stats', 'abilities', 'items'], description: 'Part to return (default "all"). "rules" includes the dice method; "skills" the training levels; "items" the body slots.' },
+                    section: { type: 'string', enum: ['all', 'rules', 'attributes', 'skills', 'resources', 'stats', 'power', 'abilities', 'items'], description: 'Part to return (default "all"). "rules" includes the dice method; "power" the power system, if the user has one; "skills" the training levels; "items" the body slots.' },
                 },
             },
             run: args => system.systemInfo({ section: args.section }),
@@ -972,6 +1020,7 @@ export function buildToolDefinitions({ fs, lore, system, map, campaign, bestiary
                     role: ROLE_PARAM,
                     threat: THREAT_PARAM,
                     count: { type: 'integer', description: 'How many equal creatures to create (default 1, max 20).' },
+                    ...POWER_PROPERTIES,
                     ...PROFILE_PROPERTIES,
                     attitude: { type: 'string', description: 'How they feel about the player: hostil, desconfiado, neutro, amigável, aliado (or a short text).' },
                     money: { type: 'integer', description: 'Money they carry.' },
@@ -991,6 +1040,7 @@ export function buildToolDefinitions({ fs, lore, system, map, campaign, bestiary
                 role: args.role,
                 threat: args.threat,
                 count: args.count,
+                ...powerInput(args),
                 ...profileInput(args),
                 attitude: args.attitude,
                 money: args.money,
@@ -1011,7 +1061,7 @@ export function buildToolDefinitions({ fs, lore, system, map, campaign, bestiary
         {
             name: 'sheet_update',
             group: TOOL_GROUPS.system,
-            description: 'Change a sheet: name, notes, role, who the NPC is (type, appearance, personality, goal, secret), attribute scores, skill bonuses, stat bonuses (e.g. armor +2 Defesa), resource maximum/current; link it to a lorebook entry (link_lorebook) or move it back into this chat (unlink_lorebook). For damage, healing or spending during play prefer sheet_resource; for abilities use sheet_ability.',
+            description: 'Change a sheet: name, notes, role, who the NPC is (type, appearance, personality, goal, secret), power rating and transformation (power, power_form), attribute scores, skill bonuses, stat bonuses (e.g. armor +2 Defesa), resource maximum/current; link it to a lorebook entry (link_lorebook) or move it back into this chat (unlink_lorebook). For damage, healing or spending during play prefer sheet_resource; for abilities use sheet_ability.',
             inputSchema: {
                 type: 'object',
                 properties: {
@@ -1019,6 +1069,7 @@ export function buildToolDefinitions({ fs, lore, system, map, campaign, bestiary
                     name: { type: 'string', description: 'New name.' },
                     role: ROLE_PARAM,
                     threat: { ...THREAT_PARAM, description: 'New power level. REPLACES attributes, Vida, Defesa and training with balanced values (others you pass win over it).' },
+                    ...POWER_PROPERTIES,
                     ...PROFILE_PROPERTIES,
                     notes: { type: 'string', description: 'New notes (replaces the old ones).' },
                     attitude: { type: 'string', description: 'How this NPC feels about the player now: hostil, desconfiado, neutro, amigável, aliado (or a short free text). Update it when the relationship changes.' },
@@ -1035,6 +1086,7 @@ export function buildToolDefinitions({ fs, lore, system, map, campaign, bestiary
                 notes: args.notes,
                 role: args.role,
                 threat: args.threat,
+                ...powerInput(args),
                 ...profileInput(args),
                 attitude: args.attitude,
                 attributes: args.attributes,

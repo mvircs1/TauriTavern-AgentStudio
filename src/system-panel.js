@@ -3,6 +3,7 @@
 import { sharePlayerRoll } from './chat-rolls.js';
 import { openCreatureForm, openGiveItem, roleOptions, threatOptions } from './creature-dialogs.js';
 import { DICE_PRESETS } from './dice.js';
+import { powerTabHtml, readPowerForm, sheetPowerHtml } from './power-panel.js';
 import { exportSystem, importSystem, openNewSystem, openRest, openSystemGenerator } from './system-dialogs.js';
 import { abbreviation, ATTITUDES, formatModifier, ITEM_KINDS, itemLabel, KINDS } from './system.js';
 import { confirmDialog, promptText } from './ui.js';
@@ -33,7 +34,7 @@ const PROFILE_LABELS = {
     secret: ['Segredo', 'Só o narrador sabe; a IA não conta direto'],
 };
 const RESOURCE_COLORS = ['#d9534f', '#4a90d9', '#e0a35d', '#6fbf73', '#a77bd9'];
-const FOCUS_KEYS = ['sheetField', 'id', 'res', 'form', 'role', 'dice', 'profile'];
+const FOCUS_KEYS = ['sheetField', 'id', 'res', 'form', 'role', 'dice', 'profile', 'power', 'index'];
 
 export class SystemView {
     constructor({ system, bestiary = null, lore, activity, container, goBack = null }) {
@@ -65,6 +66,7 @@ export class SystemView {
             <div class="agst-subtabs">
                 <button type="button" class="agst-subtab" data-sys-tab="sheets"><i class="fa-solid fa-id-card"></i><span>Fichas</span></button>
                 <button type="button" class="agst-subtab" data-sys-tab="rules"><i class="fa-solid fa-scroll"></i><span>Regras</span></button>
+                <button type="button" class="agst-subtab" data-sys-tab="power"><i class="fa-solid fa-bolt"></i><span>Poder</span></button>
             </div>
             <div class="agst-sys-body" data-role="sys-body"></div>`;
         this.body = this.container.querySelector('[data-role="sys-body"]');
@@ -120,6 +122,7 @@ export class SystemView {
         const focus = this.captureFocus();
         this.data = await this.system.snapshot({ include: this.selectedId });
         if (this.sub === 'rules') await this.renderRules();
+        else if (this.sub === 'power') this.renderPower();
         else await this.renderSheets();
         this.restoreFocus(focus);
     }
@@ -276,6 +279,24 @@ export class SystemView {
                 </div>
             </div>`;
         this.body.querySelector('.agst-sys-form [data-form="name"]')?.focus();
+    }
+
+    renderPower() {
+        const scroll = this.body.querySelector('.agst-sys-scroll')?.scrollTop ?? 0;
+        this.body.innerHTML = powerTabHtml(this.data);
+        this.body.querySelector('.agst-sys-scroll').scrollTop = scroll;
+    }
+
+    /** Muda a configuração do poder a partir do que está na tela. */
+    async changePowerForm(change = () => {}) {
+        const config = readPowerForm(this.body.querySelector('[data-role="power-config"]'));
+        // Nome apagado volta ao que era, em vez de sumir com a linha (para tirar, há a lixeira).
+        for (const list of ['fields', 'tiers']) {
+            for (const item of config[list]) if (!item.name.trim()) item.name = this.data.definition.power[list].find(old => old.id === item.id)?.name ?? item.name;
+        }
+        change(config);
+        await this.system.setPower(config);
+        await this.render();
     }
 
     /** Seção "Método de rolagem": modelos prontos + campos para personalizar. */
@@ -536,6 +557,7 @@ export class SystemView {
                     </div>
                     <div class="agst-res-list">${resources || '<div class="agst-muted">Nenhum recurso nas regras.</div>'}</div>
                     ${this.conditionsHtml(selected, definition)}
+                    ${sheetPowerHtml(selected)}
                     ${stats ? `<h5>Estatísticas</h5><div class="agst-attr-grid">${stats}</div>` : ''}
                     <h5>Atributos</h5>
                     <div class="agst-attr-grid">${attributes || '<div class="agst-muted">Nenhum atributo nas regras.</div>'}</div>
@@ -935,6 +957,29 @@ export class SystemView {
                     this.stopEditing();
                     this.goBack();
                     return;
+                case 'power-preset':
+                    if (this.data.definition.power.fields.length && !(await confirmDialog('Trocar o sistema de poder?', 'Os valores e níveis que você montou aqui são substituídos. Nas fichas, continuam os valores com o mesmo nome.'))) return;
+                    await this.system.applyPowerPreset(button.dataset.preset);
+                    await this.render();
+                    break;
+                case 'power-on':
+                case 'power-off':
+                    await this.system.setPower({ ...this.data.definition.power, enabled: action === 'power-on' });
+                    await this.render();
+                    break;
+                case 'power-add': {
+                    const { list } = button.dataset;
+                    await this.changePowerForm(config => {
+                        if (list === 'fields') config.fields.push({ name: 'Novo valor', max: config.fields.at(-1)?.max });
+                        else config.tiers.push({ name: 'Novo nível', min: (this.data.definition.power.tiers.at(-1)?.min ?? -1) + 1 });
+                    });
+                    const names = this.body.querySelectorAll(`[data-power="${list === 'fields' ? 'field-name' : 'tier-name'}"]`);
+                    names[names.length - 1]?.select();
+                    break;
+                }
+                case 'power-remove':
+                    await this.changePowerForm(config => config[button.dataset.list].splice(Number(button.dataset.index), 1));
+                    break;
                 case 'new-system':
                     openNewSystem({ library: this.system.library, onDone: () => this.render() });
                     break;
@@ -1184,6 +1229,10 @@ export class SystemView {
                 await this.render();
                 return;
             }
+            if (target.dataset.power) {
+                await this.changePowerForm();
+                return;
+            }
             if (target.dataset.dice === 'currency') {
                 await this.system.setCurrency(target.value);
                 await this.render();
@@ -1221,6 +1270,9 @@ export class SystemView {
                 return;
             }
             const changes = {
+                power: { power: [{ id, value }] },
+                'power-form': { powerForm: value },
+                'power-multiplier': { powerMultiplier: value || 1 },
                 role: { role: value },
                 threat: { threat: value || 'none' },
                 profile: { [target.dataset.profile]: value },

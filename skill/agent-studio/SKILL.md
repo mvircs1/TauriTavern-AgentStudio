@@ -1,7 +1,7 @@
 ---
 name: agent-studio
-description: Guia das ferramentas do Agent Studio. Cobre o estúdio de arquivos persistente (studio_*), os lorebooks/World Info (lorebook_*) e o sistema de RPG com fichas de jogador, NPCs e monstros, bestiário, Vida/Mana, Defesa, perícias com treinamento, habilidades, itens/equipamento e testes de dados, dinheiro, descanso, condições (system_*, sheet_*, bestiary, ability_use, roll_dice), combate, missões e tempo (combat, quest, game_time), e o mapa do mundo em três níveis com a posição do jogador (map_*). Leia no começo de qualquer run em que o usuário fale de lore, notas, organizar informações, lorebook, ficha, atributos, perícias, habilidades, magias, itens, equipamento, dano, cura, combate, iniciativa, NPC, monstro, inimigo, condição, dinheiro, compra, descanso, missão, tempo, teste de dado, lugares, viagem ou mapa.
-version: 0.11.0
+description: Guia das ferramentas do Agent Studio. Cobre o estúdio de arquivos persistente (studio_*), os lorebooks/World Info (lorebook_*) e o sistema de RPG com fichas de jogador, NPCs e monstros, bestiário, nível de poder, Vida/Mana, Defesa, perícias com treinamento, habilidades, itens/equipamento e testes de dados, dinheiro, descanso, condições (system_*, sheet_*, bestiary, ability_use, roll_dice), combate, missões e tempo (combat, quest, game_time), e o mapa do mundo em três níveis com a posição do jogador (map_*). Leia no começo de qualquer run em que o usuário fale de lore, notas, organizar informações, lorebook, ficha, atributos, perícias, habilidades, magias, itens, equipamento, dano, cura, combate, iniciativa, NPC, monstro, inimigo, condição, dinheiro, compra, descanso, missão, tempo, teste de dado, lugares, viagem ou mapa.
+version: 0.12.0
 author: mvircs1
 tags: [agent-studio, rpg, lorebook, world-info, map]
 ---
@@ -38,6 +38,7 @@ Depois de usar as ferramentas, escreva a resposta da história normalmente no se
 | Atacar com uma arma, beber uma poção, usar um item | `item_use` |
 | Causar dano, curar ou gastar mana | `sheet_resource` |
 | Criar um NPC, um monstro ou um grupo deles | `sheet_create` (com `threat` e `count`) |
+| Saber quem é mais forte (nível de poder) | o bloco `[Estado do jogo]` já traz; mude com `sheet_update` (`power`) |
 | Reusar uma criatura que o usuário já tem, ou guardar uma | `bestiary` |
 | Entregar, vender ou saquear itens | `sheet_item` com `"action": "transfer"` |
 | Mudar atributos, perícias, papel, personalidade, notas ou vincular a lorebook | `sheet_update` |
@@ -59,7 +60,7 @@ Depois de usar as ferramentas, escreva a resposta da história normalmente no se
 
 1. **Use as ferramentas, não invente.** Vida, Mana, dinheiro, itens, resultados de dado e lore vêm das ferramentas.
 2. **Leia `read_this`** no resultado de testes, habilidades, dinheiro e descanso: é a frase final do que aconteceu. Narre exatamente isso. Não refaça contas nem role de novo.
-3. **O bloco `[Estado do jogo]`** perto do fim do prompt (hora, Vida/Mana, condições e dinheiro do jogador, combate, missões) está sempre certo. Prefira esses números aos de mensagens antigas.
+3. **O bloco `[Estado do jogo]`** perto do fim do prompt (hora, Vida/Mana, condições e dinheiro do jogador, combate, missões, e o **poder** de cada um, se o usuário usa) está sempre certo. Prefira esses números aos de mensagens antigas.
 4. **Atualize na hora** o que a história mudar: dano e cura (`sheet_resource`), armas e poções (`item_use`), dinheiro (`sheet_money`), itens (`sheet_item`), condições (`sheet_condition`), lugar (`map_move`), tempo (`game_time`), missões (`quest`).
 5. **`[🎲 ...]` na mensagem do jogador** é uma rolagem que ele fez: use o resultado. Se a linha traz uma mudança como `Vida de Goblin 5 → 0`, ela **já está na ficha**: não aplique de novo.
 6. Em combate, **um turno por vez**, e `combat {"action": "next"}` depois de cada criatura agir.
@@ -68,7 +69,7 @@ Depois de usar as ferramentas, escreva a resposta da história normalmente no se
 
 Leia o arquivo certo **antes** de usar um grupo de ferramentas pela primeira vez na run (caminhos relativos a esta Skill):
 
-- `references/rpg.md`: regras e fichas, como rolar e ler o resultado, teste resistido e secreto, condições, combate, NPCs, habilidades, itens, dinheiro e descanso, NPCs, monstros e bestiário.
+- `references/rpg.md`: regras e fichas, como rolar e ler o resultado, teste resistido e secreto, condições, combate, NPCs, habilidades, itens, dinheiro e descanso, NPCs, monstros, bestiário e nível de poder.
 - `references/mundo.md`: missões, relógio do jogo e o mapa (mundo › região › local).
 - `references/lorebook-estudio.md`: como ler e editar lorebooks e organizar o estúdio de arquivos.
 

@@ -3,6 +3,7 @@
 import { openAiDialog } from './ai-dialog.js';
 import { ROLES, THREATS } from './creature.js';
 import { buildCreatureMessages, creaturesFromPlan, creatureSummary } from './generate.js';
+import { powerText } from './power.js';
 import { openModal } from './ui.js';
 import { escapeHtml } from './util.js';
 
@@ -94,6 +95,7 @@ export function openCreatureGenerator({ system, bestiary, lore, destination = 'c
                 definition, prompt, lore: text,
                 count: Math.min(12, Math.max(1, Number(count) || 3)),
                 existing: existing.map(item => item.name),
+                powers: sheets.filter(item => item.power?.set).slice(0, 20).map(item => `${item.name} ${powerText(item.power)}`),
             });
         },
         check: async plan => creaturesFromPlan(plan, await system.getDefinition()),

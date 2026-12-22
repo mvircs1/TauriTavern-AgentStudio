@@ -1813,3 +1813,125 @@
         grid-template-columns: 1fr 1fr;
     }
 }
+
+/* ---------- sistema de poder ---------- */
+
+.agst-power-presets {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+    gap: 6px;
+    margin-top: 8px;
+}
+
+button.agst-template {
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+}
+
+button.agst-template:hover {
+    background: var(--agst-hover);
+}
+
+.agst-power-edit {
+    display: grid;
+    grid-template-columns: 1fr 130px auto;
+    align-items: center;
+    gap: 6px;
+    margin-bottom: 8px;
+}
+
+.agst-power-edit .text_pole {
+    width: 100%;
+    margin: 0;
+}
+
+.agst-power-description.text_pole {
+    grid-column: 1 / -1;
+    font-size: 0.9em;
+}
+
+.agst-power-board,
+.agst-power-bars {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.agst-power-who {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 6px;
+}
+
+.agst-power-total {
+    color: var(--agst-accent);
+}
+
+.agst-power {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 12px;
+}
+
+.agst-power > .agst-ability-grid {
+    flex: 1 1 260px;
+}
+
+.agst-power > .agst-power-bars,
+.agst-power > .agst-radar {
+    flex: 0 1 320px;
+}
+
+.agst-power-bars > div {
+    display: grid;
+    grid-template-columns: 1fr auto;
+}
+
+.agst-power-bars .agst-res-bar {
+    grid-column: 1 / -1;
+}
+
+.agst-radar {
+    display: block;
+    width: 100%;
+    max-width: 360px;
+    min-width: 0;
+    height: auto;
+    font-size: 11px;
+}
+
+.agst-radar text {
+    fill: currentColor;
+}
+
+.agst-radar .agst-radar-value {
+    fill: var(--agst-accent);
+    font-weight: bold;
+}
+
+.agst-radar-ring {
+    fill: none;
+    stroke: currentColor;
+    stroke-opacity: 0.18;
+}
+
+.agst-radar-shape {
+    fill: var(--agst-accent);
+    fill-opacity: 0.35;
+    stroke: var(--agst-accent);
+    stroke-width: 2;
+}
+
+@media (max-width: 760px) {
+    .agst-power > .agst-ability-grid {
+        grid-template-columns: 1fr 1fr;
+    }
+
+    .agst-power-edit {
+        grid-template-columns: 1fr 110px auto;
+    }
+}

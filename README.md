@@ -130,6 +130,37 @@ A IA lê as descrições, então descreva cada item do jeito que você quer que 
   - Um item tem nome, quantidade, descrição e um bônus opcional numa estatística ou perícia, por exemplo colete +2 Defesa. O bônus só vale enquanto o item está equipado.
   - O ➕ cria um item, o ✏️ edita ou muda de lugar, os botões − e + gastam ou somam a quantidade, e a 🤲 dá o item para outra ficha.
 
+## Sistema de poder (opcional)
+
+A sub-aba **Poder**, dentro de Sistema, mede quão forte alguém é de verdade, à parte dos atributos. Vem desligada. Serve para a IA saber num relance quem domina uma luta, sem abrir as fichas.
+
+Escolha um ponto de partida e mude o que quiser:
+
+- **Nível de luta (PDL)**: um número sem limite, com transformações que multiplicam. Estilo Dragon Ball.
+- **Gráfico de 0 a 5**: oito valores num gráfico de radar, com total. Estilo Naruto.
+- **Magia + Força + Espírito**: três valores que se somam. Estilo Nanatsu no Taizai.
+- **Ranques E a S** ou **Do zero**.
+
+O que dá para personalizar:
+
+- **Nome e unidade** (Poder de Luta, PDL, ki…).
+- **Valores**: quantos quiser (até 16), cada um com nome, descrição e máximo. Sem máximo, não há limite.
+- **Mostrar como** número, gráfico de radar (3 valores ou mais) ou barras.
+- **Poder total**: soma, média, o maior deles ou sem total.
+- **Níveis**: um nome a partir de um total, como Elite a partir de 10.000.
+- **Transformações**: uma forma com multiplicador na ficha (Super Saiyajin ×50).
+- **Como a IA deve usar**: um texto seu, por exemplo "quem tem o dobro do poder vence quase sempre".
+
+Você preenche o poder na ficha (aceita `9.000`, `9k` e `1,5 milhão`), ou a IA preenche. A sub-aba compara todos do chat, e o poder também aparece nos cartões da aba NPCs e no combate.
+
+**O que a IA vê**, junto do estado do jogo:
+
+```
+Poder de Luta (poder real, do mais forte ao mais fraco): Aria 24000 PDL [Elite] (Kaioken ×3, base 8000); Vegeta 18000 PDL [Elite]
+```
+
+Dá para tirar essa linha do prompt em "A IA sempre vê o poder de quem está no chat". O sistema de poder faz parte do sistema salvo: troca, duplica e exporta junto. O poder não muda os dados sozinho; quem pesa a diferença é a IA, seguindo o seu texto.
+
 ## NPCs, monstros e bestiário
 
 A aba **NPCs** tem duas partes.
@@ -301,7 +332,7 @@ O mapa começa vazio e **não há local inicial**: a IA cria os lugares quando a
 | `sheet_read` | Lê uma ficha completa, com modificadores, totais e habilidades |
 | `sheet_create` | Cria a ficha de um NPC ou monstro (papel, ameaça, personalidade, segredo, habilidades, itens), ou um grupo de iguais, e pode vincular a um lorebook |
 | `bestiary` | Lista, lê, traz para o chat, guarda ou remove criaturas do bestiário |
-| `sheet_update` | Muda valores, papel, ameaça, personalidade, bônus de estatística, notas e nome, ou vincula e desvincula a ficha de um lorebook |
+| `sheet_update` | Muda valores, poder e transformação, papel, ameaça, personalidade, bônus de estatística, notas e nome, ou vincula e desvincula a ficha de um lorebook |
 | `sheet_resource` | Dano, cura ou gasto de Vida, Mana etc. |
 | `sheet_ability` | Cria, edita ou remove uma habilidade de uma ficha |
 | `sheet_item` | Cria itens (arma com ataque e dano, armadura, consumível com efeito, valor), equipa, guarda na mochila, consome, remove ou passa para outra ficha (presente, venda, saque) |
@@ -350,7 +381,7 @@ Os lorebooks continuam sendo os arquivos normais do SillyTavern. O plugin só us
 
 ## Desenvolvimento
 
-- `node --test "dev/*.test.mjs"` roda os testes da lógica: estúdio, lorebooks, backups, registro das ferramentas, sistemas salvos, fichas, NPCs e bestiário, condições, mapa, campanha, swipes e Skill. Eles usam simulações do SillyTavern e da API do TauriTavern 2.4.0.
+- `node --test "dev/*.test.mjs"` roda os testes da lógica: estúdio, lorebooks, backups, registro das ferramentas, sistemas salvos, fichas, sistema de poder, NPCs e bestiário, condições, mapa, campanha, swipes e Skill. Eles usam simulações do SillyTavern e da API do TauriTavern 2.4.0.
 - Ao mudar ferramentas, atualize o `skill/agent-studio/SKILL.md` e a `version` dele. O teste da Skill falha se alguma ferramenta não estiver citada lá.
 - `dev/harness.html` é uma página de teste da interface fora do app. Para usar, sirva a pasta do projeto (por exemplo `python -m http.server`) e abra `/dev/harness.html`.
 - `docs/` guarda as anotações da pesquisa sobre o TauriTavern e o modo Agent.

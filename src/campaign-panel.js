@@ -1,6 +1,7 @@
 // Aba "Campanha" do Agent Studio: relógio do jogo, combate (ordem de iniciativa e turnos) e missões do chat.
 
 import { formatClock, QUEST_STATUS } from './campaign.js';
+import { powerLabel } from './power.js';
 import { confirmDialog } from './ui.js';
 import { errorMessage, escapeHtml, LOG_PREFIX } from './util.js';
 
@@ -128,9 +129,10 @@ export class CampaignView {
             const sheet = entry.sheetId ? sheets.find(item => item.id === entry.sheetId) : null;
             const life = sheet?.resources[0];
             const others = sheet ? [
+                powerLabel(sheet.power),
                 ...sheet.resources.slice(1).map(resource => `${resource.name} ${resource.current}/${resource.max}`),
                 ...sheet.conditions.map(condition => condition.name + (condition.rounds ? ` (${condition.rounds})` : '')),
-            ].join(' · ') : 'sem ficha';
+            ].filter(Boolean).join(' · ') : 'sem ficha';
             return `
                 <div class="agst-camp-turn${index === combat.turn ? ' is-current' : ''}${sheet?.down ? ' is-down' : ''}">
                     <span class="agst-camp-init">${entry.initiative}</span>

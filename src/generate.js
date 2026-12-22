@@ -2,6 +2,7 @@
 // resposta para que nada inválido chegue às fichas. Usa a mesma chamada do Auto-preencher do mapa.
 
 import { attackCheckOf, parseRole, parseThreat, PROFILE_FIELDS, ROLES, THREATS } from './creature.js';
+import { changePower, formatPower, parsePowerNumber, powerInfo } from './power.js';
 import { definitionFromPlan } from './system-definition.js';
 import { findByName, ITEM_KINDS } from './system.js';
 
@@ -28,8 +29,10 @@ const SYSTEM_FORMAT = `Reply with ONLY one JSON object, no commentary, in this s
   "resources": [{ "name": "Vida", "description": "...", "default_max": 10 }],
   "stats": [{ "name": "Defesa", "description": "...", "base": 10, "attribute": "attribute name or null", "is_defense": true }],
   "ability_fields": [{ "name": "Alcance", "description": "..." }],
-  "body_slots": [{ "name": "Cabeça", "description": "..." }]
+  "body_slots": [{ "name": "Cabeça", "description": "..." }],
+  "power": { "name": "Poder de Luta", "unit": "PDL", "view": "number | chart | bars", "total": "sum | average | highest | none", "forms": true, "description": "how the narrator should use it", "fields": [{ "name": "...", "max": 5 }], "tiers": [{ "name": "...", "min": 0 }] }
 }
+"power" is optional: include it only if the user asks for a power rating or the setting has one (power levels, databook charts, ranks). "max": null means no limit; "chart" needs 3 or more fields; "forms" true if transformations multiply the power.
 Rules for "dice": countMode "attribute" rolls as many dice as the attribute value (then use attributeBonus "none" and attributes from 0 to 5); countMode "fixed" always rolls fixedCount dice. attributeBonus "modifier" adds (score - 10) / 2, "value" adds the score itself. naturalRule "auto" means a natural 20 always succeeds and a natural 1 always fails.
 The FIRST resource must be the life/health one. Exactly one stat has is_defense true (the difficulty to hit the character). default_score is the starting value of every attribute and must fit the dice. There are no levels or XP. Use 3 to 8 attributes, 8 to 30 skills, 3 or 4 training levels, 1 to 5 resources.`;
 
@@ -59,6 +62,7 @@ export function planOfDefinition(definition) {
         stats: definition.stats.map(item => ({ ...base(item), base: item.base, attribute: attributeName(item.attribute), is_defense: item.defense })),
         ability_fields: definition.abilityFields.map(base),
         body_slots: definition.slots.map(base),
+        ...(definition.power.enabled ? { power: definition.power } : {}),
     };
 }
 
@@ -95,7 +99,7 @@ const CREATURE_FORMAT = `Reply with ONLY one JSON object, no commentary, in this
 }
 "threat" already fills balanced attributes, life and defense: only list the attributes that should stand out from that. Every creature that can fight needs at least one weapon item (use slot "natural" for claws, fangs, tentacles). Use ONLY the attribute, skill, resource, stat, slot and training names given below.`;
 
-export function buildCreatureMessages({ definition, prompt, count = 3, lore = '', existing = [] }) {
+export function buildCreatureMessages({ definition, prompt, count = 3, lore = '', existing = [], powers = [] }) {
     const names = list => list.map(item => item.name).join(', ') || '(none)';
     const { dice } = definition;
     const scale = dice.countMode === 'attribute' ? 'attributes go from 0 to 5 (number of dice)'
@@ -107,6 +111,7 @@ export function buildCreatureMessages({ definition, prompt, count = 3, lore = ''
             `# What the user wants\n${prompt}`,
             `# How many\n${count}`,
             `# Rules in use\nAttributes: ${names(definition.attributes)} (${scale})\nSkills: ${names(definition.skills)}\nTraining levels: ${definition.trainingLevels.map(level => `${level.name} (+${level.bonus})`).join(', ') || '(none)'}\nResources: ${definition.resources.map(item => `${item.name} (typical max ${item.defaultMax})`).join(', ')}\nStats: ${names(definition.stats)}\nBody slots: ${names(definition.slots)}`,
+            definition.power.enabled ? `# Power system\nAlso give every creature "power": [{ "name": "value name", "value": 0 }], plain numbers without separators, coherent with the ones below.\n${JSON.stringify(powerInfo(definition.power))}${powers.length ? `\nExisting characters: ${powers.join('; ')}` : ''}` : null,
             lore ? `# Lore\n${lore}` : null,
             existing.length ? `# Already existing (do not repeat)\n${existing.join(', ')}` : null,
         ],
@@ -157,6 +162,18 @@ export function creaturesFromPlan(plan, definition) {
             return result;
         }).filter(entry => entry.name && (entry.training || entry.bonus !== undefined));
 
+        // Um valor de cada vez: se um não servir, os outros continuam.
+        if (definition.power?.enabled) {
+            const entries = typeof item.power === 'object' && item.power ? toList(item.power, 'value') : item.power !== undefined ? [{ value: item.power }] : [];
+            input.power = entries.filter(entry => {
+                try {
+                    changePower(definition.power, null, { changes: [entry] });
+                    return true;
+                } catch {
+                    return Boolean(skip(`valor de poder "${entry.name ?? entry.value}"`));
+                }
+            });
+        }
         input.abilities = toList(item.abilities, 'description').filter(entry => entry.name).slice(0, 20).map(entry => ({
             name: entry.name,
             description: entry.description,
@@ -197,5 +214,6 @@ export function creatureSummary(input) {
         input.items?.length ? `${input.items.length} ite${input.items.length === 1 ? 'm' : 'ns'}` : null,
         input.abilities?.length ? `${input.abilities.length} habilidade${input.abilities.length === 1 ? '' : 's'}` : null,
     ].filter(Boolean).join(', ');
-    return [...parts, counts].filter(Boolean).join(' · ');
+    const power = (input.power ?? []).map(entry => `${entry.name ? `${entry.name} ` : 'poder '}${formatPower(parsePowerNumber(entry.value))}`).join(', ');
+    return [...parts, power, counts].filter(Boolean).join(' · ');
 }

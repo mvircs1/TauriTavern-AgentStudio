@@ -2,6 +2,7 @@
 // hora do jogo, Vida/Mana e condições do jogador, combate (ordem e vez) e missões ativas.
 
 import { formatClock } from './campaign.js';
+import { powerText } from './power.js';
 import { LOG_PREFIX } from './util.js';
 
 export const STATE_PROMPT_KEY = 'agent_studio_state';
@@ -11,6 +12,9 @@ const SYSTEM_ROLE = 0;
 const DEPTH = 1;
 const MAX_QUESTS_IN_PROMPT = 4;
 const MAX_ALLIES_IN_PROMPT = 4;
+/** Quantos poderes vão no bloco, e quantos deles com cada valor (o resto leva só o total). */
+const MAX_POWERS_IN_PROMPT = 14;
+const MAX_DETAILED_POWERS = 6;
 
 export class StatePrompt {
     /**
@@ -68,6 +72,8 @@ export class StatePrompt {
             }
         }
 
+        lines.push(...await this.powerLines(new Set([player?.id, ...fighting].filter(Boolean))));
+
         if (settings.stateQuests !== false) {
             const active = campaign.quests.filter(quest => quest.status === 'active');
             if (active.length) {
@@ -81,6 +87,30 @@ export class StatePrompt {
         }
         if (!lines.length) return '';
         return `[Estado do jogo (Agent Studio, sempre atual; use estes números)]\n${lines.join('\n')}`;
+    }
+
+    /** O poder de cada um, do mais forte para o mais fraco: a IA compara sem abrir as fichas. */
+    async powerLines(present) {
+        let snapshot;
+        try {
+            snapshot = await this.system.snapshot();
+        } catch {
+            return [];
+        }
+        const config = snapshot.definition.power;
+        if (!config?.enabled || !config.inPrompt) return [];
+        const matters = sheet => (present.has(sheet.id) || sheet.kind === 'player' || sheet.role === 'ally' ? 0 : 1);
+        const known = snapshot.sheets.filter(sheet => sheet.power?.set).sort((a, b) => matters(a) - matters(b)).slice(0, MAX_POWERS_IN_PROMPT);
+        const detailed = new Set(known.slice(0, MAX_DETAILED_POWERS).map(sheet => sheet.id));
+        const unknown = snapshot.sheets.filter(sheet => !sheet.power?.set && matters(sheet) === 0).map(sheet => sheet.name);
+        const lines = [];
+        if (known.length) {
+            const scale = config.fields.length > 1 && config.fields.every(field => field.max === config.fields[0].max) && config.fields[0].max ? `, valores de 0 a ${config.fields[0].max}` : '';
+            const ranked = known.sort((a, b) => (b.power.total ?? 0) - (a.power.total ?? 0));
+            lines.push(`${config.name} (poder real, do mais forte ao mais fraco${scale}): ${ranked.map(sheet => `${sheet.name} ${powerText(sheet.power, { detail: detailed.has(sheet.id) })}`).join('; ')}`);
+        }
+        if (unknown.length) lines.push(`${config.name} ainda não definido: ${unknown.slice(0, 6).join(', ')}`);
+        return lines;
     }
 
     async refresh() {

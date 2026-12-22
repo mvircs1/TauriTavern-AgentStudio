@@ -72,8 +72,8 @@
         // "Criar com IA": NPCs e sistema (escolhido pelo texto do pedido).
         const fakeCreatures = JSON.stringify({
             creatures: [
-                { name: "Velho Tomás", role: "npc", threat: "weak", type: "pescador", appearance: "Rede no ombro e um olho branco.", personality: "Fala pouco e olha para o mar.", goal: "Esconder o que pescou.", secret: "Encontrou o corpo.", attitude: "desconfiado", money: 4 },
-                { name: "Afogado", role: "monster", threat: "strong", type: "morto-vivo", appearance: "Pele inchada, algas no lugar do cabelo.", personality: "Puxa todos para a água.", attributes: [{ name: "Força", score: 16 }, { name: "Nado", score: 9 }],
+                { name: "Velho Tomás", role: "npc", threat: "weak", power: [{ name: "Poder de Luta", value: 4 }], type: "pescador", appearance: "Rede no ombro e um olho branco.", personality: "Fala pouco e olha para o mar.", goal: "Esconder o que pescou.", secret: "Encontrou o corpo.", attitude: "desconfiado", money: 4 },
+                { name: "Afogado", role: "monster", threat: "strong", power: [{ name: "Poder de Luta", value: 2500 }], type: "morto-vivo", appearance: "Pele inchada, algas no lugar do cabelo.", personality: "Puxa todos para a água.", attributes: [{ name: "Força", score: 16 }, { name: "Nado", score: 9 }],
                   abilities: [{ name: "Abraço Gelado", description: "Agarra e congela.", cost: 2, cost_resource: "Mana", check: "Força", effect: "2d6", effect_mode: "damage" }],
                   items: [{ name: "Garras", kind: "weapon", attack: "Força", damage: "1d8+2", damage_type: "corte", slot: "natural" }] },
             ],

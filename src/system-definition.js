@@ -2,6 +2,7 @@
 // biblioteca de sistemas (system-library.js).
 
 import { DEFAULT_DICE, normalizeDice, withPreset } from './dice.js';
+import { normalizePower } from './power.js';
 
 export const KINDS = Object.freeze({
     attributes: 'attributes',
@@ -56,6 +57,8 @@ export const DEFAULT_SYSTEM = Object.freeze({
     ],
     // Como os testes são rolados (ver dice.js). O padrão é o D&D.
     dice: { ...DEFAULT_DICE },
+    // Sistema de poder (ver power.js): opcional, vem desligado.
+    power: normalizePower(null),
     // Níveis de treinamento das perícias (nome e bônus editáveis).
     trainingLevels: [
         { id: 'treinado', name: 'Treinado', description: '', bonus: 2 },
@@ -106,6 +109,7 @@ export function normalizeDefinition(stored) {
         abilityFields: Array.isArray(stored.abilityFields) ? clean(stored.abilityFields, () => ({})) : base.abilityFields,
         // Regras salvas antes da versão 0.6 não têm método de rolagem, treinamento nem partes do corpo.
         dice: normalizeDice(stored.dice),
+        power: normalizePower(stored.power),
         trainingLevels: Array.isArray(stored.trainingLevels)
             ? clean(stored.trainingLevels, item => ({ bonus: Number.isFinite(item.bonus) ? item.bonus : 0 }))
             : base.trainingLevels,
@@ -141,6 +145,7 @@ export function definitionFromPlan(plan) {
         currency: clip(source.currency, 30) || DEFAULT_SYSTEM.currency,
         attributes: [], skills: [], resources: [], stats: [], abilityFields: [], trainingLevels: [], slots: [],
         dice: withPreset(source.dice),
+        power: normalizePower(source.power ? { enabled: true, ...source.power } : null),
     };
     const attributeId = reference => {
         const wanted = normalizeName(reference);

@@ -58,6 +58,7 @@ export function openSystemGenerator({ system, onDone }) {
                 <div><b>Recursos</b> ${definition.resources.map(item => `${escapeHtml(item.name)} ${item.defaultMax}`).join(', ')}</div>
                 <div><b>Estatísticas</b> ${names(definition.stats)}</div>
                 <div><b>Dados</b> ${definition.dice.countMode === 'attribute' ? 'valor do atributo × ' : definition.dice.fixedCount}d${definition.dice.sides}</div>
+                ${definition.power.enabled ? `<div><b>${escapeHtml(definition.power.name)}</b> ${names(definition.power.fields)}</div>` : ''}
             </div>`,
         apply: async ({ name, plan }) => {
             const field = document.querySelector('[data-role="ai-system-name"]');

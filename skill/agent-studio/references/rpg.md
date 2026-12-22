@@ -119,6 +119,23 @@ Use `save` para uma criatura marcante que valha a pena reaparecer em outras hist
 - **Personagem recorrente com entrada em lorebook**: vincule a ficha (`link_lorebook: {"book": "…", "uid": 3}` no `sheet_create` ou `sheet_update`; ache o uid com `lorebook_search`).
 - **Inimigos descartáveis**: deixe a ficha no chat. Apague com `sheet_delete` depois do saque, quando não forem mais necessários.
 
+### Nível de poder (opcional)
+
+Alguns usuários ligam um **sistema de poder**: um número (PDL), um gráfico (valores de 0 a 5) ou ranques. Se existir, o bloco `[Estado do jogo]` traz uma linha com todos, do mais forte ao mais fraco, e `system_info {"section": "power"}` explica como o usuário quer que seja usado.
+
+- **É a força real de cada um.** Compare os números antes de narrar uma luta: quem tem muito mais poder domina, mesmo que o dado do outro seja bom. Use a diferença para escolher vantagem, desvantagem e o tamanho das consequências.
+- **Os personagens não veem os números**, a não ser que a história permita (um rastreador, sentir a energia). Mostre pela pressão, velocidade e estrago.
+- Defina o poder de quem importa ao criar a ficha, coerente com os outros da lista. Se a linha disser "ainda não definido", preencha.
+- Mude quando alguém treinar, evoluir, se ferir gravemente ou for selado. Números sem ponto de milhar.
+
+```json
+{ "sheet": "Vegeta", "power": [{ "name": "Poder de Luta", "value": 18000 }] }
+{ "sheet": "Aria", "power_form": "Kaioken", "power_multiplier": 3 }
+{ "sheet": "Aria", "power_form": "base" }
+```
+
+Transformação **multiplica** o total: não some à mão nem mude o valor base. Volte para `"base"` quando ela acabar.
+
 ### Habilidades (magias, poderes, técnicas)
 
 Cada habilidade tem custo (`cost` + `cost_resource`), um `check` para acertar (sem ele, sempre funciona), um `effect` (dados como `"2d6+FOR"`, rolados no uso, ou texto) e os campos extras do usuário em `fields`. Dar uma (`sheet_ability`):

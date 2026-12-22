@@ -3,6 +3,7 @@
 
 import { openCreatureForm, openCreatureGenerator } from './creature-dialogs.js';
 import { ROLES } from './creature.js';
+import { powerLabel } from './power.js';
 import { askText, confirmDialog, shareText } from './ui.js';
 import { errorMessage, escapeHtml, foldText, LOG_PREFIX } from './util.js';
 
@@ -160,7 +161,7 @@ export class NpcView {
 
     headHtml(npc, extra = '') {
         const defense = npc.stats.find(stat => stat.defense);
-        const subtitle = [npc.profile.type, npc.threatLabel, defense ? `${defense.name} ${defense.total}` : null].filter(Boolean).join(' · ');
+        const subtitle = [npc.profile.type, npc.threatLabel, defense ? `${defense.name} ${defense.total}` : null, powerLabel(npc.power)].filter(Boolean).join(' · ');
         return `
             <button type="button" class="agst-npc-name" data-npc-action="open" data-id="${escapeHtml(npc.id)}" title="Abrir a ficha">
                 <b>${escapeHtml(npc.name)}</b>${extra}
