@@ -190,6 +190,31 @@ export function deepNormalizeStrings(value) {
     return value;
 }
 
+/**
+ * Lê o objeto JSON de um texto, tolerando o que modelos e pessoas costumam deixar em volta: bloco
+ * ```json, texto antes ou depois e vírgulas sobrando.
+ */
+export function parseJsonLoose(input) {
+    if (input && typeof input === 'object') return input;
+    const text = String(input ?? '').trim();
+    if (!text) throw new Error('Não veio nada.');
+    const fenced = /```(?:json)?\s*([\s\S]*?)```/i.exec(text);
+    const candidate = fenced && fenced[1].includes('{') ? fenced[1] : text;
+    const start = candidate.indexOf('{');
+    const end = candidate.lastIndexOf('}');
+    if (start === -1 || end <= start) throw new Error('O texto não tem um JSON.');
+    const json = candidate.slice(start, end + 1);
+    try {
+        return JSON.parse(json);
+    } catch {
+        try {
+            return JSON.parse(json.replace(/,\s*([}\]])/g, '$1'));
+        } catch (error) {
+            throw new Error(`Não consegui ler o JSON (${error.message}).`);
+        }
+    }
+}
+
 export function truncate(text, maxChars) {
     if (text.length <= maxChars) return { text, truncated: false };
     return { text: text.slice(0, maxChars), truncated: true };

@@ -6,7 +6,7 @@ O Agent Studio adiciona cinco coisas:
 
 1. **Um estúdio de arquivos próprio.** É um espaço global, compartilhado entre todos os chats e personagens, onde o Agent organiza, cria e edita arquivos: bíblias de mundo, fichas de personagem, rascunhos de lore, planos de arco, linhas do tempo. Você também pode abrir, editar e organizar tudo por um painel visual.
 2. **Edição dos lorebooks (World Info) do SillyTavern/TT.** O Agent pode listar, ler e buscar entradas, além de criar, editar e excluir entradas e criar lorebooks novos. **Antes de cada alteração, o plugin guarda um backup** do lorebook, que você pode restaurar pelo painel.
-3. **Um sistema de RPG simples, sem nível nem XP.** Tem atributos, perícias e recursos como Vida e Mana, todos editáveis. Há fichas para o jogador e para NPCs, e testes de dado com vários métodos (D&D, Ordem ou personalizado).
+3. **Um sistema de RPG simples, sem nível nem XP.** Tem atributos, perícias e recursos como Vida e Mana, todos editáveis. Dá para **salvar vários sistemas** e trocar entre eles. Há fichas para o jogador, NPCs e monstros, um **bestiário** reutilizável, e testes de dado com vários métodos (D&D, Ordem ou personalizado).
 4. **Um mapa do mundo** em três níveis (Mundo › Região › Local) que a IA cria e conecta enquanto narra. Só o lugar atual vai para o prompt, o que economiza tokens. Há botões para preencher ou refinar o mapa a partir dos lorebooks, com o modelo que você escolher.
 5. **Uma campanha por chat**: relógio do jogo (dia, hora, clima), rastreador de combate (iniciativa, turnos, rodadas) e diário de missões com objetivos. Um bloco curto de **estado do jogo** vai para o prompt, para a IA não esquecer nem inventar Vida, condições e de quem é a vez.
 
@@ -35,7 +35,7 @@ Para receber uma versão nova, use o botão de **atualizar** da extensão em Ext
 
 ## Configuração (uma vez)
 
-1. Em **Extensões**, abra a seção **Agent Studio**. O status deve mostrar "41 de 41 ferramentas registradas no Agent".
+1. Em **Extensões**, abra a seção **Agent Studio**. O status deve mostrar "42 de 42 ferramentas registradas no Agent".
 2. Em **Profile do Agent**, deixe selecionado **Agent Studio Writer (cópia do default-writer)** e toque em **Liberar ferramentas**.
    - O modelo só enxerga as ferramentas que estão liberadas no Profile ativo. O `default-writer` não pode ser editado, por isso o plugin cria uma cópia dele já com as ferramentas.
    - Se você já tem um Profile próprio, escolha ele na lista e libere as ferramentas nele.
@@ -57,10 +57,11 @@ Há três caminhos:
 - o comando `/studio`;
 - o botão **Abrir o estúdio** nas configurações da extensão.
 
-O painel tem sete abas:
+O painel tem oito abas:
 
 - **Arquivos**: árvore de pastas e editor, com visualização em Markdown. Para salvar, use **Ctrl+S** ou o botão. Se o Agent mudar o arquivo que você está editando, o painel avisa.
-- **Sistema**: fichas e regras do RPG, explicadas abaixo.
+- **Sistema**: fichas e regras do RPG, e os sistemas salvos, explicados abaixo.
+- **NPCs**: quem está neste chat e o bestiário, explicados abaixo.
 - **Mapa**: mundos, lugares, conexões e onde o jogador está, explicado abaixo.
 - **Campanha**: tempo, combate e missões do chat, explicado abaixo.
 - **Backups**: cópias dos lorebooks feitas antes de cada alteração do Agent, no máximo uma por lorebook a cada run. Daqui você restaura, exporta em JSON ou faz um backup manual.
@@ -69,6 +70,16 @@ O painel tem sete abas:
 
 ## Sistema de RPG
 
+**Sistemas salvos** (no alto da sub-aba *Regras*). Você monta as regras uma vez e elas ficam guardadas:
+
+- **Tudo que você muda nas regras é salvo no sistema em uso**, sem botão de salvar.
+- **Novo sistema** começa de um modelo pronto: Simples, Fantasia d20 (estilo D&D), Investigação (estilo Ordem, com 28 perícias, Esforço e Sanidade), Futurista ou Do zero.
+- **Criar com IA**: descreva as regras ou diga o nome de um jogo ("sobrevivência zumbi com Fome e Infecção") e veja uma prévia antes de aplicar. Também dá para partir do seu sistema atual.
+- **Duplicar**, **renomear**, **excluir**, **exportar** e **importar** (arquivo ou texto copiado, prático no celular).
+- **Cada personagem lembra o sistema que usa.** Os personagens novos começam com o último escolhido.
+- **Trocar não perde nada**: os números das fichas no sistema anterior ficam guardados e voltam quando você voltar. Uma cópia começa com os valores do original.
+- Quem vem de uma versão antiga encontra as próprias regras como "Meu sistema".
+
 **Regras** (sub-aba *Regras*):
 
 - **Método de rolagem**, com três modelos prontos:
@@ -76,7 +87,7 @@ O painel tem sete abas:
   - **Ordem**: o valor do atributo é o número de d20 rolados, e fica o maior (Força 3 = 3d20). Com atributo 0, rola 2d20 e fica o menor.
   - **Direto**: 1d20 + o valor do atributo.
 
-  Você também pode personalizar: quantos dados (fixo ou pelo atributo), tipo de dado (d4 a d100), se fica o maior, o menor ou a soma, como o atributo entra no total, e o valor inicial dos atributos.
+  Você também pode personalizar: quantos dados (fixo ou pelo atributo), tipo de dado (d4 a d100), se fica o maior, o menor ou a soma, se um 20 natural sempre acerta e um 1 sempre erra, como o atributo entra no total, e o valor inicial dos atributos.
 - **Atributos**: vêm 5 por padrão (Força, Destreza, Constituição, Inteligência, Carisma). O ✏️ muda nome e descrição, o ➕ cria outro e a 🗑️ exclui.
 - **Perícias**: vêm 8 por padrão. Cada uma fica ligada a um atributo, por exemplo Furtividade → Destreza.
 - **Níveis de treinamento**: nomes e bônus editáveis. O modelo Ordem usa Treinado +5, Veterano +10 e Especialista +15.
@@ -101,14 +112,15 @@ A IA lê as descrições, então descreva cada item do jeito que você quer que 
 **Fichas** (sub-aba *Fichas*):
 
 - **Jogador**: uma ficha por personagem (card), compartilhada entre os chats dele. O nome inicial é o da sua persona.
-- **NPCs**: ficam no chat em que foram criados. Viajam junto com branches e exportações do chat.
+- **NPCs e monstros**: ficam no chat em que foram criados. Viajam junto com branches e exportações do chat. Têm uma aba só para eles, explicada abaixo.
+- **Alvo**: escolha uma ficha em *Alvo dos ataques e habilidades* e o que você usar no painel rola contra a defesa dela e já aplica o dano. Sem alvo, só rola.
 - **NPC vinculado a um lorebook**: quando um personagem recorrente tem entrada num lorebook, a ficha dele pode ser vinculada a essa entrada. Aí ela aparece em todo chat onde esse lorebook estiver ativo. Você pode vincular pela própria ficha, ou a IA pode fazer isso sozinha.
 - Na ficha você edita os valores, inclusive os bônus de estatística (armadura na Defesa, por exemplo). Os botões − e + ajustam Vida e Mana, e o 🎲 rola o teste, que aparece numa notificação e na aba Atividade. A IA mexe nas mesmas fichas pelas ferramentas.
 - **Habilidades** (magias, golpes, poderes): cada ficha tem a sua lista. Cada habilidade tem:
   - nome e descrição;
   - **custo**, por exemplo 3 Mana;
   - **teste para acertar** (uma perícia ou atributo);
-  - **efeito**, que pode ser dados como `2d6+FOR` (rolados no uso) ou texto;
+  - **efeito**, que pode ser dados como `2d6+FOR` (rolados no uso) ou texto, e se ele causa dano, cura ou só descreve;
   - os campos extras das Regras.
 
   O ➕ cria uma habilidade, o ✏️ edita e a 🪄 usa: paga o custo e rola o teste e o efeito. A IA usa as habilidades com `ability_use`, que também pode aplicar o dano ou a cura direto na ficha do alvo.
@@ -116,7 +128,31 @@ A IA lê as descrições, então descreva cada item do jeito que você quer que 
 - **Equipamento e mochila**:
   - Cada parte do corpo mostra o que está equipado. O resto fica na mochila.
   - Um item tem nome, quantidade, descrição e um bônus opcional numa estatística ou perícia, por exemplo colete +2 Defesa. O bônus só vale enquanto o item está equipado.
-  - O ➕ cria um item, o ✏️ edita ou muda de lugar, e os botões − e + gastam ou somam a quantidade.
+  - O ➕ cria um item, o ✏️ edita ou muda de lugar, os botões − e + gastam ou somam a quantidade, e a 🤲 dá o item para outra ficha.
+
+## NPCs, monstros e bestiário
+
+A aba **NPCs** tem duas partes.
+
+**Neste chat**: um cartão para cada NPC, agrupado por papel (NPC, aliado, inimigo, monstro, chefe), com busca e filtro. O cartão mostra Vida, defesa, condições, onde a pessoa está no mapa, ataques e habilidades. Dele você:
+
+- causa dano ou cura digitando o número;
+- abre a ficha completa, duplica, guarda no bestiário ou exclui;
+- põe no combate, se houver um em andamento;
+- **pega tudo** de um caído: itens e dinheiro vão para o jogador;
+- limpa as fichas caídas de uma vez.
+
+**Bestiário**: modelos que valem para todos os chats. **Trazer** cria uma ou várias cópias numeradas (Goblin 1, Goblin 2…). Tem busca, exportar, importar e um botão de **criaturas prontas** (goblin, lobo, bandido, guarda, ogro, dragão…).
+
+**Criar um NPC** pede só o nome. O resto ajuda:
+
+- **Ameaça** (fraco, comum, forte, elite, chefe) preenche atributos, Vida, defesa e um ataque equilibrados para o seu sistema: "forte" vira atributo 14 no estilo D&D e 2 dados no estilo Ordem. Trocar a ameaça depois refaz esses números.
+- **Quem é**: tipo, aparência, personalidade, o que quer e um **segredo** que só o narrador sabe. A IA lê isso para interpretar.
+- **Ataques naturais** (garras, presas) ficam separados do equipamento e não são saqueados.
+
+**Criar com IA**: descreva ("3 moradores suspeitos de uma vila de pescadores"), escolha lorebooks de contexto e o modelo, e marque na prévia quem você quer criar, no chat ou no bestiário. A IA usa só os nomes das suas regras.
+
+A IA também cria e usa tudo isso durante a história: com `sheet_create` ela faz um NPC completo ou um grupo numa chamada só, e com `bestiary` usa os seus modelos. Aliados entram no bloco de estado do prompt mesmo fora de combate.
 
 ## Testes de dados: o que a IA recebe
 
@@ -138,7 +174,7 @@ O resultado é sempre um de `SUCCESS`, `FAILURE`, `CRITICAL SUCCESS` (20 natural
 
 Cada item tem um **tipo** e um **valor** (preço na sua moeda):
 
-- **Arma**: teste de ataque (uma perícia ou atributo, como Luta ou Pontaria), **dano** em dados (`1d8+FOR`, `3d6`), tipo de dano (corte, fogo…) e alcance.
+- **Arma**: teste de ataque (uma perícia ou atributo, como Luta ou Pontaria), **dano** em dados (`1d8+FOR`, `3d6`), tipo de dano (corte, fogo…), alcance e **crítico**: `19` (a partir de 19), `x3` (triplica os dados) ou `19/x3`. O padrão é 20/x2.
 - **Armadura**: use o bônus quando equipado (ex.: +3 Defesa).
 - **Consumível** (poção, bomba, comida): um **efeito** em dados (`2d4+2`) que recupera ou tira de um recurso (Vida por padrão). Usar gasta um.
 - **Ferramenta** e **Outro**: só descrição, bônus e valor.
@@ -146,14 +182,14 @@ Cada item tem um **tipo** e um **valor** (preço na sua moeda):
 Na ficha, o botão ⚔ da arma rola o ataque e o dano, e o 🧪 do consumível usa o item em você. Os dois resultados vão para a caixa de mensagem.
 
 A IA usa `item_use`:
-- com uma arma, rola o ataque contra a Defesa do alvo e, se acertar, rola o dano e tira da Vida dele. Um **crítico dobra os dados do dano**;
+- com uma arma, rola o ataque contra a Defesa do alvo e, se acertar, rola o dano e tira da Vida dele. Um **crítico multiplica os dados do dano** (dobra, se a arma não disser outra coisa);
 - com um consumível, aplica o efeito em quem usa (ou num alvo) e gasta um.
 
 ## Dinheiro, descanso e outras coisas da ficha
 
 - **Dinheiro**: cada ficha tem dinheiro, ao lado do nome. O nome da moeda é seu (aba Regras, "Nome da moeda"; vem "Moedas"). A IA usa `sheet_money` para ganhar, gastar ou pagar de uma ficha para outra, e não deixa gastar mais do que tem. O dinheiro do jogador vai no bloco de estado do prompt.
 - **Disposição dos NPCs**: hostil, desconfiado, neutro, amigável, aliado (ou um texto seu). Fica na ficha do NPC e a IA atualiza quando a relação muda.
-- **Descanso**: o botão **Descansar** da ficha faz um descanso longo. A IA tem `sheet_rest`: longo (tudo ao máximo e as condições com duração acabam) ou curto (recupera metade de cada recurso), para uma ficha ou para todos.
+- **Descanso**: o botão **Descansar** da ficha oferece descanso longo (tudo ao máximo e as condições com duração acabam) ou curto (recupera metade de cada recurso), só da ficha ou do grupo todo (jogador e aliados). A IA tem `sheet_rest`.
 - **Rolador livre**: na ficha, escreva `2d6+3` ou `1d8+FOR` e toque no 🎲. A IA tem `roll_dice` para dano sem habilidade, chances e tabelas (`1d100`).
 - **Teste resistido**: dois personagens disputam (Furtividade contra Percepção, Atletismo contra Atletismo). Os dois rolam, o maior vence e o empate fica com o alvo.
 - **Rolagem secreta**: a IA pode rolar sem contar os números (perceber uma armadilha, notar uma mentira) e mostrar só o que o personagem percebe.
@@ -164,7 +200,7 @@ Quando você rola pelo painel (teste ou dados livres), o resultado entra na **ca
 
 Também dá para rolar sem abrir o painel:
 
-- `/teste Furtividade 15` (perícia e CD), `/teste Atletismo vantagem`;
+- `/teste Furtividade 15` (perícia e CD), `/teste Atletismo vantagem`, `/teste Lyra Percepção 12` (o teste de outra ficha);
 - `/dado 2d6+3`, `/dado 1d8+FOR`.
 
 Dá para desligar nas configurações ("Minhas rolagens vão para a caixa de mensagem").
@@ -176,14 +212,14 @@ Envenenado, Atordoado, Caído, Abençoado… Cada ficha tem uma lista de condiç
 - um **modificador** opcional em todos os testes, ou numa perícia, atributo ou estatística (Caído: −2 Defesa);
 - uma **duração** opcional em rodadas de combate. Ela diminui sozinha a cada rodada e a condição acaba quando chega a 0.
 
-O botão **Descansar** da ficha põe todos os recursos no máximo e encerra as condições com duração.
+Um descanso longo encerra as condições com duração.
 
 ## Campanha
 
 Aba **Campanha**, uma por chat:
 
 - **Tempo**: dia, hora (manhã, tarde, noite, madrugada), clima e uma nota (lua cheia, festival). Botões +10 min, +1 h, +8 h e +1 dia. A IA avança o relógio com `game_time` quando o tempo passa na história.
-- **Combate**: marque quem luta e escreva outros participantes (`Lobo 1, Lobo 2=14`, onde `=14` fixa a iniciativa). As fichas rolam a iniciativa sozinhas. A lista mostra a ordem, de quem é a vez e a Vida/condições de cada um. **Próximo turno** passa a vez e, a cada rodada nova, as condições perdem uma rodada. A IA faz o mesmo com `combat`.
+- **Combate**: marque quem luta e escreva outros participantes (`Lobo 1, Lobo 2=14`, onde `=14` fixa a iniciativa). As fichas rolam a iniciativa sozinhas. A lista mostra a ordem, de quem é a vez e a barra de Vida de cada um, com dano e cura ali mesmo. **Próximo turno** passa a vez, pula NPCs caídos e, a cada rodada nova, as condições perdem uma rodada. **Turno anterior** corrige um toque a mais. A IA faz o mesmo com `combat`.
 - **Missões**: título, descrição, objetivos com caixinhas, quem pediu, recompensa e um segredo só do narrador. Concluir, falhar, reabrir, editar e excluir. A IA usa `quest`.
 
 **Estado do jogo no prompt.** Antes de cada geração vai um bloco curto, por exemplo:
@@ -263,19 +299,20 @@ O mapa começa vazio e **não há local inicial**: a IA cria os lugares quando a
 | `system_info` | Mostra as regras: atributos, perícias, recursos, estatísticas, campos de habilidade e como funcionam |
 | `sheet_list` | Lista as fichas disponíveis no chat, com Vida, Mana, Defesa e habilidades |
 | `sheet_read` | Lê uma ficha completa, com modificadores, totais e habilidades |
-| `sheet_create` | Cria a ficha de um NPC, que pode já nascer com habilidades e vinculada a um lorebook |
-| `sheet_update` | Muda valores, bônus de estatística, notas e nome, ou vincula e desvincula a ficha de um lorebook |
+| `sheet_create` | Cria a ficha de um NPC ou monstro (papel, ameaça, personalidade, segredo, habilidades, itens), ou um grupo de iguais, e pode vincular a um lorebook |
+| `bestiary` | Lista, lê, traz para o chat, guarda ou remove criaturas do bestiário |
+| `sheet_update` | Muda valores, papel, ameaça, personalidade, bônus de estatística, notas e nome, ou vincula e desvincula a ficha de um lorebook |
 | `sheet_resource` | Dano, cura ou gasto de Vida, Mana etc. |
 | `sheet_ability` | Cria, edita ou remove uma habilidade de uma ficha |
-| `sheet_item` | Cria itens (arma com ataque e dano, armadura, consumível com efeito, valor), equipa, guarda na mochila, consome ou remove |
+| `sheet_item` | Cria itens (arma com ataque e dano, armadura, consumível com efeito, valor), equipa, guarda na mochila, consome, remove ou passa para outra ficha (presente, venda, saque) |
 | `ability_use` | Usa uma habilidade: paga o custo, rola o teste contra a Defesa do alvo e rola o efeito, podendo aplicar dano ou cura |
 | `sheet_delete` | Exclui a ficha de um NPC |
 | `system_roll` | Teste com o método de dados do usuário contra uma CD ou contra a Defesa de outra ficha, com vantagem ou desvantagem. Volta com o resultado pronto (SUCCESS/FAILURE, margem) e a conta. Também faz teste resistido (`against_check`) e rolagem secreta (`secret`) |
 | `sheet_condition` | Põe, muda ou tira condições (modificador e duração em rodadas) |
 | `sheet_money` | Ganha, gasta ou paga dinheiro de uma ficha para outra |
-| `sheet_rest` | Descanso longo ou curto de uma, várias ou todas as fichas |
+| `sheet_rest` | Descanso longo ou curto de uma ficha, de várias, do grupo ou de todas |
 | `roll_dice` | Rola uma expressão livre (`2d6+3`, `1d100`, `1d8+FOR`) |
-| `item_use` | Ataca com uma arma (ataque + dano no alvo, crítico dobra os dados) ou usa um consumível (efeito + gasta 1) |
+| `item_use` | Ataca com uma arma (ataque + dano no alvo, com crítico) ou usa um consumível (efeito + gasta 1) |
 | `map_look` | Mostra onde o jogador está (ou outro lugar): caminho, resumo, detalhes, segredo, saídas e quem está lá |
 | `map_create` | Cria um lugar (mundo, região ou local), já com moradores, conexões e entradas de lorebook |
 | `map_update` | Muda um lugar: textos, pai, moradores, entradas de lorebook vinculadas, conhecido ou não |
@@ -291,7 +328,7 @@ As configurações da extensão têm interruptores para o estúdio, a leitura de
 
 ## Onde ficam os dados
 
-- **No TauriTavern**, o estúdio, as regras, a ficha do jogador, as fichas vinculadas a lorebooks e os backups ficam na pasta de dados do app, em `_tauritavern/extension-store/agent_studio/`. Tudo isso entra no backup do próprio TT.
+- **No TauriTavern**, o estúdio, os sistemas salvos, o bestiário, a ficha do jogador, as fichas vinculadas a lorebooks e os backups ficam na pasta de dados do app, em `_tauritavern/extension-store/agent_studio/`. Tudo isso entra no backup do próprio TT.
 - **No SillyTavern pelo navegador**, os mesmos dados ficam no IndexedDB do navegador.
 - **Os mapas** ficam no mesmo lugar, um por mundo. A posição do jogador e dos NPCs e o mundo escolhido ficam no próprio chat.
 - **Fichas de NPC do chat** e a **campanha** (tempo, combate, missões) ficam dentro do próprio chat (`chat_metadata`), então acompanham branches e exportações.
@@ -305,15 +342,16 @@ Os lorebooks continuam sendo os arquivos normais do SillyTavern. O plugin só us
 - O estúdio e as fichas não entram no prompt sozinhos: o Agent consulta pelas ferramentas quando precisa. Do mapa, só o local atual entra.
 - O bloco do local atual é atualizado antes de cada geração. Se a IA mover o jogador no meio de uma run, o prompt muda na próxima mensagem.
 - Auto-preencher com outro modelo precisa de um Perfil de Conexão do tipo Chat Completion.
+- Os números de uma ficha valem para um sistema. Habilidades, itens, condições, dinheiro e textos são os mesmos em todos. Se um item ou habilidade usa uma perícia ou recurso que não existe no sistema novo, vale o teste de ataque dele e o recurso depois da Vida (em vez de Mana, Esforço, por exemplo).
 - Ainda não há histórico de versões dos arquivos do estúdio. Só existe a lixeira.
-- Ao regenerar ou trocar de swipe, o que o Agent mudou naquela resposta (arquivos, lorebooks, fichas, mapa, campanha) é desfeito ou refeito automaticamente. Runs com erro ou canceladas são desfeitas. Dá para desligar nas configurações. Se você editar à mão algo que uma swipe também mudou e depois trocar de swipe, a troca vale mais que a sua edição.
+- Ao regenerar ou trocar de swipe, o que o Agent mudou naquela resposta (arquivos, lorebooks, fichas, bestiário, mapa, campanha) é desfeito ou refeito automaticamente. Runs com erro ou canceladas são desfeitas. Dá para desligar nas configurações. Se você editar à mão algo que uma swipe também mudou e depois trocar de swipe, a troca vale mais que a sua edição.
 - O que você muda pelo painel não entra no desfazer: só o que o Agent faz.
 - A IA não edita as regras do sistema (atributos, perícias, recursos). Isso fica com você, na aba Sistema.
 
 ## Desenvolvimento
 
-- `node --test dev/core.test.mjs dev/system.test.mjs dev/skill.test.mjs dev/robust-undo.test.mjs dev/abilities.test.mjs dev/dice-items.test.mjs dev/map.test.mjs dev/swipes.test.mjs dev/campaign.test.mjs dev/basics.test.mjs dev/items.test.mjs` (ou `node --test "dev/*.test.mjs"`) roda os testes da lógica: estúdio, lorebooks, backups, registro das ferramentas, sistema de RPG, condições, mapa, campanha, swipes e Skill. Eles usam simulações do SillyTavern e da API do TauriTavern 2.4.0.
+- `node --test "dev/*.test.mjs"` roda os testes da lógica: estúdio, lorebooks, backups, registro das ferramentas, sistemas salvos, fichas, NPCs e bestiário, condições, mapa, campanha, swipes e Skill. Eles usam simulações do SillyTavern e da API do TauriTavern 2.4.0.
 - Ao mudar ferramentas, atualize o `skill/agent-studio/SKILL.md` e a `version` dele. O teste da Skill falha se alguma ferramenta não estiver citada lá.
 - `dev/harness.html` é uma página de teste da interface fora do app. Para usar, sirva a pasta do projeto (por exemplo `python -m http.server`) e abra `/dev/harness.html`.
 - `docs/` guarda as anotações da pesquisa sobre o TauriTavern e o modo Agent.
-- No console do app, `AgentStudio` expõe os serviços para depuração, por exemplo `AgentStudio.bridge.registeredIds()` e `AgentStudio.system.readSheet()`.
+- No console do app, `AgentStudio` expõe os serviços para depuração, por exemplo `AgentStudio.bridge.registeredIds()`, `AgentStudio.system.readSheet()` e `AgentStudio.bestiary.list()`.

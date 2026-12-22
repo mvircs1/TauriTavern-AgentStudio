@@ -16,6 +16,7 @@ export class CampaignView {
         this.editingClock = false;
         this.showFinished = false;
         this.pendingRefresh = false;
+        this.amount = 5;
     }
 
     mount() {
@@ -59,7 +60,7 @@ export class CampaignView {
             return;
         }
         let sheets = [];
-        try { sheets = (await this.system.listSheets()).sheets; } catch { sheets = []; }
+        try { sheets = (await this.system.snapshot()).sheets; } catch { sheets = []; }
         this.sheets = sheets;
         this.body.innerHTML = `
             ${this.clockHtml(data.clock)}
@@ -112,7 +113,8 @@ export class CampaignView {
 
     combatHtml(combat, sheets) {
         if (!combat) {
-            const options = sheets.map(sheet => `<label class="checkbox_label"><input type="checkbox" data-combat-sheet="${escapeHtml(sheet.name)}"${sheet.kind === 'player' ? ' checked' : ''}> <span>${escapeHtml(sheet.name)}</span></label>`).join('');
+            // Jogador e aliados já vêm marcados; caídos ficam de fora da lista.
+            const options = sheets.filter(sheet => sheet.kind === 'player' || !sheet.down).map(sheet => `<label class="checkbox_label"><input type="checkbox" data-combat-sheet="${escapeHtml(sheet.id)}"${sheet.kind === 'player' || sheet.role === 'ally' ? ' checked' : ''}> <span>${escapeHtml(sheet.name)}${sheet.roleLabel && sheet.role !== 'npc' ? ` <span class="agst-muted">${escapeHtml(sheet.roleLabel)}</span>` : ''}</span></label>`).join('');
             return `
                 <h4><i class="fa-solid fa-khanda"></i> Combate</h4>
                 <div class="agst-muted">Nenhum combate agora. Marque quem luta (fichas rolam a iniciativa) e, se quiser, outros participantes:</div>
@@ -124,21 +126,41 @@ export class CampaignView {
         }
         const rows = combat.order.map((entry, index) => {
             const sheet = entry.sheetId ? sheets.find(item => item.id === entry.sheetId) : null;
+            const life = sheet?.resources[0];
+            const others = sheet ? [
+                ...sheet.resources.slice(1).map(resource => `${resource.name} ${resource.current}/${resource.max}`),
+                ...sheet.conditions.map(condition => condition.name + (condition.rounds ? ` (${condition.rounds})` : '')),
+            ].join(' · ') : 'sem ficha';
             return `
-                <div class="agst-camp-turn${index === combat.turn ? ' is-current' : ''}">
+                <div class="agst-camp-turn${index === combat.turn ? ' is-current' : ''}${sheet?.down ? ' is-down' : ''}">
                     <span class="agst-camp-init">${entry.initiative}</span>
-                    <span class="agst-camp-who">${index === combat.turn ? '<i class="fa-solid fa-play"></i> ' : ''}<b>${escapeHtml(entry.name)}</b>
-                        ${sheet ? `<span class="agst-muted">${escapeHtml(sheet.resources)}${sheet.conditions ? ` · ${escapeHtml(sheet.conditions)}` : ''}</span>` : '<span class="agst-muted">sem ficha</span>'}</span>
-                    <button type="button" class="agst-icon-button" data-camp-action="remove-fighter" data-name="${escapeHtml(entry.name)}" title="Tirar do combate"><i class="fa-solid fa-xmark"></i></button>
+                    <div class="agst-camp-who">
+                        <div>${index === combat.turn ? '<i class="fa-solid fa-play"></i> ' : ''}<b>${escapeHtml(entry.name)}</b>${sheet?.down ? ' <span class="agst-badge agst-badge-danger">caído</span>' : ''}
+                            <span class="agst-muted">${escapeHtml(others)}</span></div>
+                        ${life ? `
+                        <div class="agst-npc-life">
+                            <div class="agst-res-bar" style="--agst-res-color:#d9534f"><div class="agst-res-fill" style="width:${life.max > 0 ? Math.round((life.current / life.max) * 100) : 0}%"></div></div>
+                            <span>${escapeHtml(life.name)} ${life.current}/${life.max}</span>
+                            <input type="number" class="text_pole agst-number" data-role="amount" min="1" value="${this.amount}" aria-label="Quantidade de dano ou cura">
+                            <button type="button" class="agst-icon-button agst-danger" data-camp-action="damage" data-sheet="${escapeHtml(sheet.id)}" title="Causar dano"><i class="fa-solid fa-heart-crack"></i></button>
+                            <button type="button" class="agst-icon-button agst-heal" data-camp-action="heal" data-sheet="${escapeHtml(sheet.id)}" title="Curar"><i class="fa-solid fa-heart-circle-plus"></i></button>
+                        </div>` : ''}
+                    </div>
+                    <button type="button" class="agst-icon-button" data-camp-action="remove-fighter" data-name="${escapeHtml(entry.id)}" title="Tirar do combate"><i class="fa-solid fa-xmark"></i></button>
                 </div>`;
         }).join('');
+        const enemies = combat.order.filter(entry => !entry.sheetId || sheets.find(item => item.id === entry.sheetId)?.hostile);
+        const won = enemies.length > 0 && enemies.every(entry => sheets.find(item => item.id === entry.sheetId)?.down);
+        const started = combat.round > 1 || combat.turn > 0;
         return `
             <div class="agst-sys-section-head">
                 <h4><i class="fa-solid fa-khanda"></i> Combate · rodada ${combat.round}</h4>
             </div>
+            ${won ? '<div class="agst-banner">Todos os inimigos caíram. Pegue o que eles tinham na aba NPCs e encerre o combate.</div>' : ''}
             <div class="agst-camp-order">${rows}</div>
             <div class="agst-sys-form-actions">
                 <button type="button" class="menu_button menu_button_icon" data-camp-action="next-turn"><i class="fa-solid fa-forward-step"></i><span>Próximo turno</span></button>
+                <button type="button" class="menu_button menu_button_icon" data-camp-action="previous-turn" title="Desfaz um toque a mais em Próximo turno"${started ? '' : ' disabled'}><i class="fa-solid fa-backward-step"></i><span>Turno anterior</span></button>
                 <button type="button" class="menu_button menu_button_icon" data-camp-action="end-combat"><i class="fa-solid fa-flag-checkered"></i><span>Encerrar</span></button>
             </div>
             <div class="agst-map-add">
@@ -274,6 +296,26 @@ export class CampaignView {
                 case 'next-turn': {
                     const result = await this.campaign.combat({ action: 'next' });
                     if (result.conditions_ended?.length) toastr.info(`Acabou: ${result.conditions_ended.join(', ')}`, 'Condições');
+                    if (result.skipped_down?.length) toastr.info(`Caídos, sem turno: ${result.skipped_down.join(', ')}`);
+                    await this.render();
+                    break;
+                }
+                case 'previous-turn':
+                    await this.campaign.previousTurn();
+                    await this.render();
+                    break;
+                case 'damage':
+                case 'heal': {
+                    const amount = Math.trunc(Number(button.closest('.agst-npc-life').querySelector('[data-role="amount"]').value));
+                    if (!(amount > 0)) {
+                        toastr.info('Escreva quanto.');
+                        return;
+                    }
+                    this.amount = amount;
+                    const sheet = this.sheets.find(item => item.id === button.dataset.sheet);
+                    const life = sheet.resources[0];
+                    await this.system.adjustResource(sheet.id, { resource: life.id, delta: action === 'damage' ? -amount : amount });
+                    this.activity.add({ tool: 'ui_npc', ok: true, summary: `${sheet.name}: ${life.name} ${action === 'damage' ? '−' : '+'}${amount}` });
                     await this.render();
                     break;
                 }

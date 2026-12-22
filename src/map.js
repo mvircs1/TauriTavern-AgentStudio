@@ -544,6 +544,11 @@ export class MapService {
             if (clash) throw new Error(`"${clash.name}" already exists here. Use map_update to change it.`);
 
             const lore = await this.linkEntries(lorebookEntries);
+            // Resolve as conexões antes de mexer no mundo: se uma não existir, nada é criado pela metade.
+            const links = (Array.isArray(connectTo) ? connectTo : connectTo ? [connectTo] : []).map(link => ({
+                link: typeof link === 'string' ? {} : link,
+                other: this.resolvePlace(world, typeof link === 'string' ? link : link.place ?? link.to, { position: state.position }),
+            }));
             await this.captureWorld(runId, worldId);
             const place = normalizePlace({
                 id: generateId('l'),
@@ -560,16 +565,15 @@ export class MapService {
             });
             world.places[place.id] = place;
             const connected = [];
-            for (const link of Array.isArray(connectTo) ? connectTo : connectTo ? [connectTo] : []) {
-                const other = this.resolvePlace(world, typeof link === 'string' ? link : link.place ?? link.to, { position: state.position });
+            for (const { link, other } of links) {
                 world.connections.push({
                     id: generateId('c'),
                     from: place.id,
                     to: other.id,
-                    description: clip(typeof link === 'string' ? '' : link.description, LIMITS.connection),
-                    twoWay: link?.two_way !== false && link?.twoWay !== false,
-                    hidden: link?.hidden === true,
-                    locked: link?.locked === true,
+                    description: clip(link.description, LIMITS.connection),
+                    twoWay: link.two_way !== false && link.twoWay !== false,
+                    hidden: link.hidden === true,
+                    locked: link.locked === true,
                 });
                 connected.push(other.name);
             }
@@ -652,7 +656,8 @@ export class MapService {
         });
     }
 
-    connect({ from, to, description, twoWay = true, hidden = false, locked = false, remove = false, runId } = {}) {
+    /** Numa conexão que já existe, o que não vier fica como estava (mudar a descrição não destranca a porta). */
+    connect({ from, to, description, twoWay, hidden, locked, remove = false, runId } = {}) {
         return this.run(async () => {
             const scope = this.scope();
             const state = this.chatState(scope);
@@ -663,25 +668,25 @@ export class MapService {
             const b = this.resolvePlace(world, to, { position: state.position });
             if (a.id === b.id) throw new Error('A place cannot connect to itself.');
             const existing = world.connections.find(c => (c.from === a.id && c.to === b.id) || (c.from === b.id && c.to === a.id));
+            if (remove && !existing) throw new Error(`"${a.name}" and "${b.name}" are not connected.`);
             await this.captureWorld(runId, worldId);
             if (remove) {
-                if (!existing) throw new Error(`"${a.name}" and "${b.name}" are not connected.`);
                 world.connections = world.connections.filter(c => c !== existing);
                 await this.saveWorld(worldId, world);
                 this.emit({ type: 'place', worldId });
                 return { removed: `${a.name} ↔ ${b.name}` };
             }
             if (existing) {
-                existing.description = description !== undefined ? clip(description, LIMITS.connection) : existing.description;
-                existing.twoWay = twoWay !== false;
-                existing.hidden = hidden === true;
-                existing.locked = locked === true;
+                if (description !== undefined) existing.description = clip(description, LIMITS.connection);
+                if (twoWay !== undefined) existing.twoWay = twoWay !== false;
+                if (hidden !== undefined) existing.hidden = hidden === true;
+                if (locked !== undefined) existing.locked = locked === true;
             } else {
                 world.connections.push({ id: generateId('c'), from: a.id, to: b.id, description: clip(description, LIMITS.connection), twoWay: twoWay !== false, hidden: hidden === true, locked: locked === true });
             }
             await this.saveWorld(worldId, world);
             this.emit({ type: 'place', worldId });
-            return { connected: `${a.name} ${twoWay !== false ? '↔' : '→'} ${b.name}`, description: description || undefined, updated: Boolean(existing) };
+            return { connected: `${a.name} ${(existing?.twoWay ?? twoWay !== false) ? '↔' : '→'} ${b.name}`, description: description || undefined, updated: Boolean(existing) };
         });
     }
 
@@ -986,7 +991,10 @@ export class MapService {
             world.connections = world.connections.filter(c => !doomed.has(c.from) && !doomed.has(c.to));
             await this.saveWorld(worldId, world);
             const state = this.chatState(scope);
-            if (doomed.has(state.position)) await this.writeChatState(scope, { ...state, position: null });
+            const npcs = Object.fromEntries(Object.entries(state.npcs).filter(([, where]) => !doomed.has(where)));
+            if (doomed.has(state.position) || Object.keys(npcs).length !== Object.keys(state.npcs).length) {
+                await this.writeChatState(scope, { ...state, position: doomed.has(state.position) ? null : state.position, npcs });
+            }
             this.emit({ type: 'place', worldId });
             return doomed.size;
         });

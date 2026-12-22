@@ -78,7 +78,7 @@ describe('armas e consumíveis', () => {
         await call('sheet_item', { name: 'Espada', kind: 'weapon', attack: 'Atletismo', damage: '1d8' });
         const crit = await call('item_use', { item: 'Espada', target: 'Goblin' });
         assert.deepEqual([crit.damage.total, crit.damage.critical, crit.applied.after], [8, true, 2]);
-        assert.match(crit.read_this, /CRITICAL SUCCESS.*damage 1d8 \(critical: dice doubled\) = 8/);
+        assert.match(crit.read_this, /CRITICAL SUCCESS.*damage 1d8 \(critical: dice ×2\) = 8/);
         assert.match(crit.note, /not equipped/);
         const miss = await call('item_use', { item: 'Espada', target: 'Goblin' });
         assert.equal(miss.hit, false);

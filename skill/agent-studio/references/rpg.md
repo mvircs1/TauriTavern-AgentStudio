@@ -14,6 +14,7 @@
   - **Deslocamento** = 9.
 - **Teste** = os dados do método + o total da perícia, atributo ou estatística, contra uma dificuldade (CD): 5 muito fácil, 10 fácil, 15 médio, 20 difícil, 25 muito difícil. Com bônus de treinamento altos (como no Ordem), use CDs mais altas.
 - Os nomes e descrições reais de tudo isso são os do usuário. Chame `system_info` antes de usar fichas, porque eles podem ter sido renomeados.
+- O usuário pode ter vários sistemas salvos e usar um diferente com cada personagem. Siga sempre o que `system_info` diz **agora**, não o que lembra de outro chat.
 
 ### As fichas
 
@@ -76,27 +77,47 @@ Envenenado, Atordoado, Caído, Abençoado, Escondido... Use `sheet_condition`. C
 { "sheet": "Goblin", "resource": "Vida", "delta": -4 }
 ```
 
-5. `"action": "remove"` para quem fugiu ou caiu de vez; `"action": "end"` quando a luta acabar.
+5. NPCs com Vida em 0 ficam marcados como caídos (`down`) e **perdem a vez sozinhos**. `"action": "remove"` para quem fugiu; `"action": "end"` quando a luta acabar.
 
 - Omitir `sheet` = o jogador. `"set": 10` dá um valor exato.
 - Sempre que a história causar dano, cura, descanso ou uso de magia, **atualize o recurso na mesma hora**.
 - Em 0 de Vida o personagem cai. O que isso significa depende da história e do tom do usuário.
 - Armadura e escudo equipados já somam na Defesa (veja Itens).
 
-### NPCs
+### NPCs e monstros
 
-Criar a ficha de um NPC (valores omitidos usam o padrão):
+**Não invente números**: diga a ameaça (`threat`) e a ferramenta preenche atributos, Vida, Defesa e um ataque equilibrados para o sistema do usuário. `weak` (some num golpe), `common` (igual a uma pessoa comum), `strong`, `elite`, `boss` (luta para o grupo todo). O que você passar junto vale mais.
 
 ```json
-{ "name": "Capitão Voss",
-  "attributes": [{ "name": "Força", "score": 16 }, { "name": "Carisma", "score": 13 }],
-  "skills": [{ "name": "Intimidação", "bonus": 2 }],
-  "resources": [{ "name": "Vida", "max": 18, "current": 18 }],
-  "notes": "Mercenário veterano, espada longa." }
+{ "name": "Capitão Voss", "role": "enemy", "threat": "strong", "type": "mercenário",
+  "appearance": "Armadura marcada, cicatriz no queixo.",
+  "personality": "Frio e profissional; respeita coragem.",
+  "goal": "Receber o pagamento e ir embora.",
+  "secret": "Foi contratado pelo próprio prefeito.",
+  "attitude": "hostil", "money": 40,
+  "items": [{ "name": "Espada longa", "kind": "weapon", "attack": "Força", "damage": "1d8+FOR", "slot": "Mão principal" }] }
 ```
 
+- `role`: `npc` (neutro), `ally` (companheiro: a Vida dele vai no estado do jogo e ele descansa com o grupo), `enemy`, `monster`, `boss`.
+- **Grupo de iguais**: `{"name": "Goblin", "role": "monster", "threat": "weak", "count": 3}` cria Goblin 1, 2 e 3 numa chamada só.
+- **Garras, presas, tentáculos**: arma com `"slot": "natural"`. Não dá para saquear.
+- **Interprete a ficha**: fale e aja como `personality` e `goal` mandam. `secret_gm_only` é só seu: dê pistas, nunca conte direto.
+- Mude `role` e `attitude` com `sheet_update` quando a história mudar (o inimigo rendido que vira aliado). Passar `threat` no `sheet_update` **refaz os números** da ficha.
+
+**Bestiário** (`bestiary`): modelos de criaturas do usuário, que valem em todos os chats. Antes de criar um tipo comum (goblin, guarda, lobo), veja se já existe:
+
+```json
+{ "action": "list", "query": "goblin" }
+{ "action": "spawn", "creature": "Goblin", "count": 3 }
+{ "action": "save", "sheet": "Capitão Voss" }
+```
+
+Use `save` para uma criatura marcante que valha a pena reaparecer em outras histórias.
+
+**Saque e trocas**: `sheet_item {"action": "transfer", "sheet": "Capitão Voss", "to": "Aria", "item": "all"}` passa todos os itens e o dinheiro de um caído. Com o nome de um item (e `quantity`), passa só ele: serve para presentes e vendas.
+
 - **Personagem recorrente com entrada em lorebook**: vincule a ficha (`link_lorebook: {"book": "…", "uid": 3}` no `sheet_create` ou `sheet_update`; ache o uid com `lorebook_search`).
-- **Inimigos descartáveis**: deixe a ficha no chat. Apague com `sheet_delete` quando não forem mais necessários.
+- **Inimigos descartáveis**: deixe a ficha no chat. Apague com `sheet_delete` depois do saque, quando não forem mais necessários.
 
 ### Habilidades (magias, poderes, técnicas)
 
@@ -105,19 +126,19 @@ Cada habilidade tem custo (`cost` + `cost_resource`), um `check` para acertar (s
 ```json
 { "sheet": "Aria", "action": "add", "name": "Flecha Arcana",
   "description": "Dispara uma flecha de energia que nunca erra o caminho.",
-  "cost": 2, "cost_resource": "Mana", "check": "Destreza", "effect": "1d8+DES",
+  "cost": 2, "cost_resource": "Mana", "check": "Destreza", "effect": "1d8+DES", "effect_mode": "damage",
   "fields": [{ "name": "Alcance", "value": "30 m" }] }
 ```
 
 Para editar, use `"action": "update"` com o nome atual em `"ability"`. Para tirar, use `"action": "remove"`.
 
-Usar (`ability_use`): paga o custo, rola contra a Defesa do alvo, rola o efeito e, com `"apply": "damage"`, já tira a Vida do alvo se acertar. O `read_this` do resultado diz tudo o que aconteceu; não aplique de novo.
+Usar (`ability_use`): paga o custo, rola contra a Defesa do alvo, rola o efeito e, se a habilidade tem `effect_mode` `damage` (ou você passa `"apply": "damage"`), já tira a Vida do alvo se acertar. O `read_this` do resultado diz tudo o que aconteceu; não aplique de novo.
 
 ```json
-{ "sheet": "Aria", "ability": "Flecha Arcana", "target": "Goblin", "apply": "damage" }
+{ "sheet": "Aria", "ability": "Flecha Arcana", "target": "Goblin" }
 ```
 
-- Use `"apply": "heal"` para curar. Sem `target`, a cura vai para quem usou.
+- Para curar, `effect_mode` (ou `apply`) `heal`. Sem `target`, a cura vai para quem usou.
 - Se não houver recurso suficiente, a ferramenta recusa. Narre que o personagem está sem energia.
 - Crie habilidades quando o personagem aprender algo na história, ou quando o usuário pedir.
 - Mantenha o custo coerente com o recurso. Uma magia poderosa deve custar caro.
@@ -152,7 +173,7 @@ Tipos (`kind`): `weapon`, `armor`, `consumable`, `tool`, `other`. `value` é o p
 
 **Usar** (`item_use`):
 
-- Atacar: `{"item": "Espada Longa", "target": "Goblin"}` rola o ataque contra a Defesa do alvo e, se acertar, rola e aplica o dano. **Crítico dobra os dados do dano.** Alvo sem ficha: passe `dc` e aplique o dano você mesmo, se precisar.
+- Atacar: `{"item": "Espada Longa", "target": "Goblin"}` rola o ataque contra a Defesa do alvo e, se acertar, rola e aplica o dano. **Crítico dobra os dados do dano**, ou o que a arma disser em `critical` (`"19"` = a partir de 19, `"x3"` = triplica, `"19/x3"` = os dois). Alvo sem ficha: passe `dc` e aplique o dano você mesmo, se precisar.
 - Beber ou usar: `{"item": "Poção de Cura"}` (em si mesmo) ou com `target`. Gasta 1.
 - Leia o `read_this`: a ficha já foi atualizada.
 
@@ -179,11 +200,11 @@ Para o que o personagem não saberia (perceber uma armadilha escondida, notar um
 
 ### Rolagem livre (`roll_dice`)
 
-Para o que não é teste: dano sem habilidade (`"1d8+2"`), chances e tabelas (`"1d100"`, `"1d6"`), saque (`"3d6"` moedas). Com `sheet`, dá para usar atributos: `"1d8+FOR"`. Use o total exatamente como veio.
+Para o que não é teste: dano sem habilidade (`"1d8+2"`), chances e tabelas (`"1d100"`, `"1d6"`), saque (`"3d6"` moedas). Dá para usar atributos (`"1d8+FOR"`): os de `sheet`, ou os do jogador. Use o total exatamente como veio.
 
 ### Rolagens do jogador
 
-Se a mensagem do jogador tiver uma linha `[🎲 ...]`, é uma rolagem que ele mesmo fez (pelo painel ou por `/teste` e `/dado`). **Use esse resultado** e não role de novo a mesma coisa.
+Se a mensagem do jogador tiver uma linha `[🎲 ...]`, é uma rolagem que ele mesmo fez (pelo painel ou por `/teste` e `/dado`). **Use esse resultado** e não role de novo a mesma coisa. Se a linha já traz o dano ou a cura aplicados (`Vida de Goblin 5 → 0`), a ficha já mudou.
 
 ### Dinheiro
 
@@ -198,7 +219,7 @@ Gastar mais do que tem é recusado: narre que falta dinheiro (ou negocie).
 
 ### Descanso
 
-`sheet_rest`: `"long"` (uma noite: tudo ao máximo, condições com duração acabam) ou `"short"` (uma pausa: recupera metade). `"sheet": "all"` descansa todo mundo da cena. Depois avance o relógio com `game_time`.
+`sheet_rest`: `"long"` (uma noite: tudo ao máximo, condições com duração acabam) ou `"short"` (uma pausa: recupera metade). `"sheet": "party"` descansa o jogador e os aliados; `"all"`, todo mundo da cena. Depois avance o relógio com `game_time`.
 
 ### Disposição dos NPCs
 

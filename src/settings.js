@@ -1,42 +1,11 @@
 // Configurações do plugin (extensionSettings.agentStudio) e a seção na aba de extensões.
 
+import { DEFAULT_SETTINGS, getSettings, saveSettings, SETTINGS_KEY } from './settings-store.js';
 import { isSkillApiAvailable, skillStatus, syncSkill } from './skill.js';
 import { STUDIO_PROFILE_ID } from './tools.js';
 import { errorMessage, escapeHtml, LOG_PREFIX } from './util.js';
 
-export const SETTINGS_KEY = 'agentStudio';
-
-export const DEFAULT_SETTINGS = Object.freeze({
-    studioTools: true,
-    loreReadTools: true,
-    loreWriteTools: true,
-    systemTools: true,
-    mapTools: true,
-    mapPrompt: true,
-    mapLore: true,
-    campaignTools: true,
-    statePrompt: true,
-    stateQuests: true,
-    rollToChat: true,
-    undoOnRegenerate: true,
-    backupsPerBook: 20,
-});
-
-export function getSettings() {
-    const { extensionSettings } = SillyTavern.getContext();
-    if (!extensionSettings[SETTINGS_KEY] || typeof extensionSettings[SETTINGS_KEY] !== 'object') {
-        extensionSettings[SETTINGS_KEY] = structuredClone(DEFAULT_SETTINGS);
-    }
-    const settings = extensionSettings[SETTINGS_KEY];
-    for (const [key, value] of Object.entries(DEFAULT_SETTINGS)) {
-        if (!Object.hasOwn(settings, key)) settings[key] = value;
-    }
-    return settings;
-}
-
-function saveSettings() {
-    SillyTavern.getContext().saveSettingsDebounced();
-}
+export { DEFAULT_SETTINGS, getSettings, SETTINGS_KEY };
 
 /**
  * @param {{ bridge: import('./tools.js').AgentToolBridge, panel: { open: () => void }, storageKind: string }} deps
@@ -79,7 +48,7 @@ export function renderSettingsDrawer({ bridge, panel, storageKind }) {
                 </label>
                 <label class="checkbox_label">
                     <input type="checkbox" data-setting="systemTools">
-                    <span>Sistema: fichas, Vida/Mana, dinheiro, condições, descanso e testes de dados</span>
+                    <span>Sistema: fichas de jogador, NPCs e monstros, bestiário, Vida/Mana, dinheiro, condições, descanso e testes de dados</span>
                 </label>
                 <label class="checkbox_label" title="Quando você rola um teste ou dados pelo painel (ou com /teste e /dado), o resultado entra na caixa de mensagem, para você mandar junto e a IA usar.">
                     <input type="checkbox" data-setting="rollToChat">

@@ -1,12 +1,14 @@
 // Aba "Sistema" do Agent Studio: fichas (jogador e NPCs) e regras (atributos, perícias, recursos).
 
-import { DICE_PRESETS } from './dice.js';
 import { sharePlayerRoll } from './chat-rolls.js';
+import { openCreatureForm, openGiveItem, roleOptions, threatOptions } from './creature-dialogs.js';
+import { DICE_PRESETS } from './dice.js';
+import { exportSystem, importSystem, openNewSystem, openRest, openSystemGenerator } from './system-dialogs.js';
 import { abbreviation, ATTITUDES, formatModifier, ITEM_KINDS, itemLabel, KINDS } from './system.js';
-
-const KIND_ICONS = { weapon: 'fa-khanda', armor: 'fa-shield-halved', consumable: 'fa-flask', tool: 'fa-screwdriver-wrench' };
 import { confirmDialog, promptText } from './ui.js';
 import { errorMessage, escapeHtml, LOG_PREFIX } from './util.js';
+
+const KIND_ICONS = { weapon: 'fa-khanda', armor: 'fa-shield-halved', consumable: 'fa-flask', tool: 'fa-screwdriver-wrench' };
 
 const KIND_LABELS = {
     attributes: { title: 'Atributos', single: 'atributo' },
@@ -23,13 +25,26 @@ const KIND_HINTS = {
     stats: 'Valores derivados: base + modificador do atributo + bônus da ficha. A marcada como Defesa é a CD dos ataques contra o personagem.',
     abilityFields: 'Campos extras que toda habilidade tem, além de custo, teste e efeito (ex.: Alcance, Duração, Recarga).',
 };
-const LOCATION_LABELS = { player: 'Jogador', chat: 'NPC deste chat', lorebook: 'NPC de lorebook' };
+const LOCATION_LABELS = { player: 'Jogador', chat: 'NPC deste chat', lorebook: 'NPC de lorebook', bestiary: 'Modelo do bestiário' };
+const PROFILE_LABELS = {
+    appearance: ['Aparência', 'O que os outros veem'],
+    personality: ['Personalidade', 'Como age e fala'],
+    goal: ['O que quer', 'Objetivo, desejo ou medo'],
+    secret: ['Segredo', 'Só o narrador sabe; a IA não conta direto'],
+};
 const RESOURCE_COLORS = ['#d9534f', '#4a90d9', '#e0a35d', '#6fbf73', '#a77bd9'];
-const FOCUS_KEYS = ['sheetField', 'id', 'res', 'form', 'role', 'dice'];
+const FOCUS_KEYS = ['sheetField', 'id', 'res', 'form', 'role', 'dice', 'profile'];
 
 export class SystemView {
-    constructor({ system, lore, activity, container }) {
+    constructor({ system, bestiary = null, lore, activity, container, goBack = null }) {
         this.system = system;
+        this.bestiary = bestiary;
+        /** Volta para a aba NPCs, quando a ficha foi aberta de lá. */
+        this.goBack = goBack;
+        this.cameFromNpcs = false;
+        /** Ficha escolhida em "Alvo": ataques e habilidades do painel aplicam o efeito nela. */
+        this.targetId = '';
+        this.profileOpen = false;
         this.lore = lore;
         this.activity = activity;
         this.container = container;
@@ -68,6 +83,21 @@ export class SystemView {
         toastr.error(errorMessage(error), 'Agent Studio');
     }
 
+    /** Abre uma ficha (de um NPC do chat ou um modelo do bestiário) vinda da aba NPCs. */
+    openSheet(id) {
+        this.sub = 'sheets';
+        this.selectedId = id;
+        this.targetId = '';
+        this.cameFromNpcs = true;
+        this.stopEditing();
+    }
+
+    stopEditing() {
+        this.editing = null;
+        this.editingAbility = null;
+        this.editingItem = null;
+    }
+
     isTyping() {
         const element = document.activeElement;
         return Boolean(element && this.container.contains(element) && /^(INPUT|TEXTAREA|SELECT)$/.test(element.tagName));
@@ -88,8 +118,8 @@ export class SystemView {
             button.classList.toggle('is-active', button.dataset.sysTab === this.sub);
         }
         const focus = this.captureFocus();
-        this.data = await this.system.snapshot();
-        if (this.sub === 'rules') this.renderRules();
+        this.data = await this.system.snapshot({ include: this.selectedId });
+        if (this.sub === 'rules') await this.renderRules();
         else await this.renderSheets();
         this.restoreFocus(focus);
     }
@@ -113,7 +143,38 @@ export class SystemView {
 
     // ---------- regras ----------
 
-    renderRules() {
+    /** Sistemas salvos: escolher, criar, copiar, renomear, exportar... */
+    libraryHtml({ items, activeId }) {
+        const active = items.find(item => item.id === activeId);
+        const { scope } = this.data;
+        const icon = (action, name, title, disabled = false) => `<button type="button" class="agst-icon-button" data-sys-action="${action}" title="${title}"${disabled ? ' disabled' : ''}><i class="fa-solid ${name}"></i></button>`;
+        return `
+            <div class="agst-sys-section agst-library">
+                <div class="agst-sys-section-head"><h4>Sistema em uso</h4><span class="agst-muted">${items.length} salvo${items.length === 1 ? '' : 's'}</span></div>
+                <div class="agst-library-row">
+                    <select class="text_pole" data-role="system-select" aria-label="Sistema em uso">
+                        ${items.map(item => `<option value="${escapeHtml(item.id)}"${item.id === activeId ? ' selected' : ''}>${escapeHtml(item.name)}</option>`).join('')}
+                    </select>
+                    ${icon('rename-system', 'fa-i-cursor', 'Renomear')}
+                    ${icon('duplicate-system', 'fa-clone', 'Duplicar (as fichas levam os valores)')}
+                    ${icon('export-system', 'fa-file-export', 'Exportar')}
+                    ${icon('delete-system', 'fa-trash-can', 'Excluir', items.length < 2)}
+                </div>
+                <div class="agst-sys-form-actions">
+                    <button type="button" class="menu_button menu_button_icon" data-sys-action="new-system"><i class="fa-solid fa-plus"></i><span>Novo sistema</span></button>
+                    <button type="button" class="menu_button menu_button_icon" data-sys-action="generate-system"><i class="fa-solid fa-wand-magic-sparkles"></i><span>Criar com IA</span></button>
+                    <button type="button" class="menu_button menu_button_icon" data-sys-action="import-system"><i class="fa-solid fa-file-import"></i><span>Importar</span></button>
+                </div>
+                <div class="agst-muted agst-sys-hint">
+                    Tudo o que você muda abaixo fica salvo em <b>${escapeHtml(active?.name ?? '')}</b>.
+                    ${scope.characterName ? `<b>${escapeHtml(scope.characterName)}</b> usa este sistema; cada personagem lembra o seu.` : 'Cada personagem lembra o sistema que usa.'}
+                    Ao trocar, os números das fichas no sistema anterior ficam guardados e voltam quando você voltar.
+                </div>
+            </div>`;
+    }
+
+    async renderRules() {
+        const library = await this.system.library.list();
         const definition = this.data.definition;
         const attributeName = id => definition.attributes.find(attribute => attribute.id === id)?.name ?? null;
 
@@ -194,6 +255,7 @@ export class SystemView {
 
         this.body.innerHTML = `
             <div class="agst-sys-scroll">
+                ${this.libraryHtml(library)}
                 ${this.diceMethodHtml(definition)}
                 ${section(KINDS.attributes)}
                 ${section(KINDS.skills)}
@@ -269,6 +331,12 @@ export class SystemView {
                             ${option('none', 'Rola 1', dice.zeroRule)}
                         </select>
                     </label>
+                    <label>20 e 1 naturais
+                        <select class="text_pole" data-dice="naturalRule"${dice.sides === 20 ? '' : ' disabled'}>
+                            ${option('normal', 'Só marcam crítico', dice.naturalRule)}
+                            ${option('auto', '20 sempre acerta, 1 sempre erra', dice.naturalRule)}
+                        </select>
+                    </label>
                     <label>Valor inicial dos atributos
                         <input type="number" class="text_pole" data-dice="defaultScore" min="0" max="99" value="${definition.defaultScore}">
                     </label>
@@ -317,7 +385,7 @@ export class SystemView {
         const selected = sheets.find(sheet => sheet.id === this.selectedId) ?? sheets[0];
         this.selectedId = selected.id;
 
-        const groups = [['player', 'Jogador'], ['chat', 'NPCs deste chat'], ['lorebook', 'NPCs de lorebooks']];
+        const groups = [['player', 'Jogador'], ['chat', 'NPCs deste chat'], ['lorebook', 'NPCs de lorebooks'], ['bestiary', 'Bestiário']];
         const options = groups.map(([location, label]) => {
             const items = sheets.filter(sheet => sheet.location === location);
             if (!items.length) return '';
@@ -398,7 +466,7 @@ export class SystemView {
         const equipment = this.equipmentHtml(selected, definition);
 
         let linkSection = '';
-        if (selected.location !== 'player') {
+        if (selected.location === 'chat' || selected.location === 'lorebook') {
             if (selected.link) {
                 linkSection = `
                     <h5>Vínculo com lorebook</h5>
@@ -429,9 +497,12 @@ export class SystemView {
         if (scope.characterName) context.push(`Personagem: <b>${escapeHtml(scope.characterName)}</b>`);
         if (!scope.hasChat) context.push('nenhum chat aberto');
 
+        if (selected.location === 'bestiary') context.push('modelo do bestiário: o que você muda aqui vale para as próximas cópias');
+
         this.body.innerHTML = `
             <div class="agst-sys-scroll">
                 <div class="agst-list-toolbar">
+                    ${this.cameFromNpcs && this.goBack ? '<button type="button" class="menu_button menu_button_icon" data-sys-action="back-to-npcs"><i class="fa-solid fa-arrow-left"></i><span>NPCs</span></button>' : ''}
                     <select class="text_pole agst-sheet-select" data-role="sheet-select">${options}</select>
                     <button type="button" class="menu_button menu_button_icon" data-sys-action="new-npc"${scope.hasChat ? '' : ' disabled'}><i class="fa-solid fa-user-plus"></i><span>NPC</span></button>
                     ${selected.location !== 'player' ? '<button type="button" class="agst-icon-button" data-sys-action="delete-sheet" title="Excluir ficha"><i class="fa-solid fa-trash-can"></i></button>' : ''}
@@ -442,6 +513,7 @@ export class SystemView {
                         <input type="text" class="text_pole agst-sheet-name" data-sheet-field="name" maxlength="60" value="${escapeHtml(selected.name)}" aria-label="Nome">
                         <span class="agst-badge">${LOCATION_LABELS[selected.location]}</span>
                     </div>
+                    ${this.profileHtml(selected)}
                     <div class="agst-sheet-extra">
                         <label class="agst-money" title="Dinheiro (${escapeHtml(selected.currency)})"><i class="fa-solid fa-coins"></i>
                             <input type="number" class="text_pole agst-number" data-sheet-field="money" min="0" value="${selected.money}" aria-label="${escapeHtml(selected.currency)}">
@@ -460,7 +532,7 @@ export class SystemView {
                     <div class="agst-sys-section-head">
                         <h5>Recursos</h5>
                         <span class="agst-spacer"></span>
-                        ${selected.resources.length ? '<button type="button" class="menu_button menu_button_icon agst-rest" data-sys-action="rest" title="Descanso longo: todos os recursos voltam ao máximo e as condições com duração acabam"><i class="fa-solid fa-bed"></i><span>Descansar</span></button>' : ''}
+                        ${selected.resources.length ? '<button type="button" class="menu_button menu_button_icon agst-rest" data-sys-action="rest" title="Descanso curto ou longo"><i class="fa-solid fa-bed"></i><span>Descansar</span></button>' : ''}
                     </div>
                     <div class="agst-res-list">${resources || '<div class="agst-muted">Nenhum recurso nas regras.</div>'}</div>
                     ${this.conditionsHtml(selected, definition)}
@@ -469,6 +541,7 @@ export class SystemView {
                     <div class="agst-attr-grid">${attributes || '<div class="agst-muted">Nenhum atributo nas regras.</div>'}</div>
                     <h5>Perícias</h5>
                     <div class="agst-skill-list">${skills || '<div class="agst-muted">Nenhuma perícia nas regras.</div>'}</div>
+                    ${this.targetHtml(selected)}
                     <div class="agst-sys-section-head">
                         <h5>Habilidades</h5>
                         <span class="agst-muted">${selected.abilities.length}</span>
@@ -482,6 +555,46 @@ export class SystemView {
                     <textarea class="text_pole agst-sheet-notes" data-sheet-field="notes" rows="4" placeholder="Equipamento, condições, traços…">${escapeHtml(selected.notes)}</textarea>
                 </div>
             </div>`;
+    }
+
+    /** NPCs: papel, ameaça, tipo e quem é a pessoa ou criatura. */
+    profileHtml(sheet) {
+        if (sheet.location === 'player') return '';
+        // Fechado por padrão, com uma amostra: no jogo, a Vida e os ataques vêm primeiro.
+        const sample = sheet.profile.personality || sheet.profile.appearance || sheet.profile.goal || 'aparência, personalidade, objetivo, segredo';
+        return `
+            <div class="agst-ability-grid agst-npc-profile">
+                <label>Papel <select class="text_pole" data-sheet-field="role">${roleOptions(sheet.role)}</select></label>
+                <label title="Trocar refaz atributos, Vida, defesa e treinamento">Ameaça <select class="text_pole" data-sheet-field="threat">${threatOptions(sheet.threat)}</select></label>
+                <label>Tipo <input type="text" class="text_pole" data-sheet-field="profile" data-profile="type" maxlength="80" placeholder="ferreiro, fera, morto-vivo…" value="${escapeHtml(sheet.profile.type)}"></label>
+            </div>
+            <details class="agst-npc-details" data-role="profile-details"${this.profileOpen ? ' open' : ''}>
+                <summary>Quem é <span class="agst-muted">${escapeHtml(sample)}</span></summary>
+                ${Object.entries(PROFILE_LABELS).map(([field, [label, hint]]) => `
+                    <label class="agst-field">${label}
+                        <textarea class="text_pole" data-sheet-field="profile" data-profile="${field}" rows="2" placeholder="${hint}">${escapeHtml(sheet.profile[field])}</textarea>
+                    </label>`).join('')}
+            </details>`;
+    }
+
+    /** Fichas que podem ser alvo de quem está aberto (modelos do bestiário não entram em cena). */
+    targetsOf(sheet) {
+        if (sheet.location === 'bestiary') return [];
+        return this.data.sheets.filter(other => other.id !== sheet.id && other.location !== 'bestiary');
+    }
+
+    targetHtml(sheet) {
+        const others = this.targetsOf(sheet);
+        if (!others.length) return '';
+        if (!others.some(other => other.id === this.targetId)) this.targetId = '';
+        return `
+            <label class="agst-target" title="Com um alvo, o ataque rola contra a defesa dele e o dano já sai da Vida">
+                <i class="fa-solid fa-crosshairs"></i> <span>Alvo dos ataques e habilidades</span>
+                <select class="text_pole" data-role="target">
+                    <option value="">(nenhum: só rola)</option>
+                    ${others.map(other => `<option value="${escapeHtml(other.id)}"${other.id === this.targetId ? ' selected' : ''}>${escapeHtml(other.name)}${other.resources[0] ? ` (${other.resources[0].current}/${other.resources[0].max})` : ''}</option>`).join('')}
+                </select>
+            </label>`;
     }
 
     /** Lista de habilidades da ficha; a que está em edição vira formulário. */
@@ -512,6 +625,11 @@ export class SystemView {
                     <label>Efeito
                         <input type="text" class="text_pole" data-ability-field="effect" maxlength="300" placeholder="ex.: 2d6+FOR ou texto" value="${escapeHtml(ability?.effect ?? '')}">
                     </label>
+                    <label>O efeito
+                        <select class="text_pole" data-ability-field="effectMode">
+                            ${[['none', 'só rola / descreve'], ['damage', 'causa dano no alvo'], ['heal', 'cura o alvo (ou a si)']].map(([value, label]) => `<option value="${value}"${(ability?.effectMode ?? 'none') === value ? ' selected' : ''}>${label}</option>`).join('')}
+                        </select>
+                    </label>
                     ${definition.abilityFields.map(field => `
                         <label title="${escapeHtml(field.description)}">${escapeHtml(field.name)}
                             <input type="text" class="text_pole" data-ability-extra="${escapeHtml(field.id)}" maxlength="500" value="${escapeHtml(ability?.fields.find(f => f.id === field.id)?.value ?? '')}">
@@ -527,7 +645,8 @@ export class SystemView {
             const badges = [];
             if (ability.cost) badges.push(`<span class="agst-badge">${ability.cost.amount} ${escapeHtml(ability.cost.resource)}</span>`);
             if (ability.checkName) badges.push(`<span class="agst-badge">teste: ${escapeHtml(ability.checkName)}</span>`);
-            if (ability.effect) badges.push(`<span class="agst-badge agst-badge-accent">${escapeHtml(ability.effect)}</span>`);
+            const mode = { damage: 'dano ', heal: 'cura ' }[ability.effectMode] ?? '';
+            if (ability.effect) badges.push(`<span class="agst-badge agst-badge-accent">${mode}${escapeHtml(ability.effect)}</span>`);
             const extras = ability.fields.filter(field => field.value)
                 .map(field => `<span class="agst-ability-extra"><b>${escapeHtml(field.name)}:</b> ${escapeHtml(field.value)}</span>`).join('');
             return `
@@ -583,6 +702,7 @@ export class SystemView {
             ...sheet.skills.map(skill => ({ id: skill.id, name: skill.name })),
         ];
         const checks = [...definition.skills, ...definition.attributes];
+        const canGive = this.targetsOf(sheet).length > 0;
         const option = (value, label, selected) => `<option value="${escapeHtml(value)}"${selected ? ' selected' : ''}>${escapeHtml(label)}</option>`;
         const form = item => `
             <div class="agst-sys-form agst-item-form" data-item-id="${escapeHtml(item?.id ?? 'new')}" data-kind="${escapeHtml(item?.kind ?? 'other')}">
@@ -611,6 +731,7 @@ export class SystemView {
                     <label>Dano <input type="text" class="text_pole" data-item-field="damage" maxlength="60" placeholder="1d8+FOR, 3d6…" value="${escapeHtml(item?.damage ?? '')}"></label>
                     <label>Tipo de dano <input type="text" class="text_pole" data-item-field="damageType" maxlength="40" placeholder="corte, fogo…" value="${escapeHtml(item?.damageType ?? '')}"></label>
                     <label>Alcance <input type="text" class="text_pole" data-item-field="range" maxlength="40" placeholder="corpo a corpo, 30 m…" value="${escapeHtml(item?.range ?? '')}"></label>
+                    <label title="A partir de qual resultado e por quanto multiplica os dados do dano">Crítico <input type="text" class="text_pole" data-item-field="crit" maxlength="10" placeholder="20/x2 (ex.: 19, x3, 19/x3)" value="${escapeHtml(item?.crit ?? '')}"></label>
                 </div>
                 <div class="agst-ability-grid agst-if-effect">
                     <label>Efeito ao usar <input type="text" class="text_pole" data-item-field="effect" maxlength="300" placeholder="2d4+2" value="${escapeHtml(item?.effect ?? '')}"></label>
@@ -629,6 +750,7 @@ export class SystemView {
                     <label>Onde está
                         <select class="text_pole" data-item-field="slot">
                             <option value="">Mochila</option>
+                            <option value="natural"${item?.natural ? ' selected' : ''}>Natural (garras, presas…)</option>
                             ${definition.slots.map(slot => `<option value="${escapeHtml(slot.id)}"${item?.slot === slot.id ? ' selected' : ''}>Equipado: ${escapeHtml(slot.name)}</option>`).join('')}
                         </select>
                     </label>
@@ -659,9 +781,10 @@ export class SystemView {
                 <div class="agst-card-actions">
                     ${item.kind === 'weapon' && (item.damage || item.attack) ? `<button type="button" class="agst-icon-button agst-roll" data-sys-action="use-item" data-item-id="${escapeHtml(item.id)}" title="Atacar: rola o ataque e o dano"><i class="fa-solid fa-khanda"></i></button>` : ''}
                     ${item.kind !== 'weapon' && item.effect ? `<button type="button" class="agst-icon-button agst-roll" data-sys-action="use-item" data-item-id="${escapeHtml(item.id)}" title="Usar${item.kind === 'consumable' ? ' (gasta 1)' : ''}"><i class="fa-solid fa-flask"></i></button>` : ''}
-                    ${!item.slot || item.quantity > 1 ? `
+                    ${!item.natural && (!item.slot || item.quantity > 1) ? `
                     <button type="button" class="agst-icon-button" data-sys-action="item-qty" data-item-id="${escapeHtml(item.id)}" data-delta="-1" title="−1 (usar/gastar)"><i class="fa-solid fa-minus"></i></button>
                     <button type="button" class="agst-icon-button" data-sys-action="item-qty" data-item-id="${escapeHtml(item.id)}" data-delta="1" title="+1"><i class="fa-solid fa-plus"></i></button>` : ''}
+                    ${!item.natural && canGive ? `<button type="button" class="agst-icon-button" data-sys-action="give-item" data-item-id="${escapeHtml(item.id)}" title="Dar para outra ficha"><i class="fa-solid fa-hand-holding"></i></button>` : ''}
                     <button type="button" class="agst-icon-button" data-sys-action="edit-sheet-item" data-item-id="${escapeHtml(item.id)}" title="Editar / mover"><i class="fa-solid fa-pen"></i></button>
                     <button type="button" class="agst-icon-button" data-sys-action="delete-sheet-item" data-item-id="${escapeHtml(item.id)}" title="Excluir"><i class="fa-solid fa-trash-can"></i></button>
                 </div>
@@ -675,7 +798,8 @@ export class SystemView {
                     <div class="agst-slot-items">${worn.map(render).join('') || '<span class="agst-muted">—</span>'}</div>
                 </div>`;
         }).join('');
-        const backpack = sheet.items.filter(item => !item.slot);
+        const natural = sheet.items.filter(item => item.natural);
+        const backpack = sheet.items.filter(item => !item.slot && !item.natural);
         return `
             <div class="agst-sys-section-head">
                 <h5>Equipamento</h5>
@@ -684,6 +808,7 @@ export class SystemView {
             </div>
             ${this.editingItem === 'new' ? form(null) : ''}
             <div class="agst-slots">${slots || '<div class="agst-muted">Nenhuma parte do corpo nas regras.</div>'}</div>
+            ${natural.length ? `<h5><i class="fa-solid fa-paw"></i> Ataques naturais</h5><div class="agst-item-list">${natural.map(render).join('')}</div>` : ''}
             <h5><i class="fa-solid fa-suitcase"></i> Mochila <span class="agst-muted">${backpack.reduce((total, item) => total + item.quantity, 0)}</span></h5>
             <div class="agst-item-list">${backpack.map(render).join('') || '<div class="agst-muted agst-list-empty">Mochila vazia.</div>'}</div>`;
     }
@@ -702,7 +827,7 @@ export class SystemView {
             value: value('value') || 0,
         };
         if (input.kind === 'weapon') {
-            Object.assign(input, { attack: value('attack') || null, damage: value('damage'), damageType: value('damageType'), range: value('range') });
+            Object.assign(input, { attack: value('attack') || null, damage: value('damage'), damageType: value('damageType'), range: value('range'), crit: value('crit') });
         }
         if (input.kind !== 'weapon') {
             Object.assign(input, { effect: value('effect'), effectResource: value('effectResource') || null, effectMode: value('effectMode') || 'heal' });
@@ -725,6 +850,7 @@ export class SystemView {
             costResource: value('costResource') || undefined,
             check: value('check') || null,
             effect: value('effect'),
+            effectMode: value('effectMode') || 'none',
             fields,
         };
         if (id === 'new') {
@@ -734,6 +860,14 @@ export class SystemView {
         }
         this.editingAbility = null;
         await this.render();
+    }
+
+    /** O alvo escolhido, menos para curas com um inimigo na mira: essas valem para quem usa. */
+    targetFor(used) {
+        const target = this.data.sheets.find(sheet => sheet.id === this.targetId);
+        if (!target) return undefined;
+        const heals = used.kind !== 'weapon' && used.effect && used.effectMode === 'heal';
+        return heals && target.hostile ? undefined : target.id;
     }
 
     async loadLinkEntries(book) {
@@ -757,12 +891,12 @@ export class SystemView {
         const subtab = event.target.closest('[data-sys-tab]');
         if (subtab) {
             this.sub = subtab.dataset.sysTab;
-            this.editing = null;
-            this.editingAbility = null;
-            this.editingItem = null;
+            this.stopEditing();
             await this.render().catch(error => this.fail(error));
             return;
         }
+        const details = event.target.closest('summary')?.parentElement;
+        if (details?.matches('[data-role="profile-details"]')) this.profileOpen = !details.open;
         const button = event.target.closest('[data-sys-action]');
         if (!button || button.disabled) return;
         const { sysAction: action, kind, item } = button.dataset;
@@ -792,18 +926,55 @@ export class SystemView {
                     break;
                 }
                 case 'reset-rules':
-                    if (!(await confirmDialog('Restaurar o padrão?', 'Os atributos, perícias e recursos voltam ao padrão. Itens criados por você serão removidos das regras.'))) return;
+                    if (!(await confirmDialog(`Restaurar "${this.data.system.name}" ao padrão?`, 'Os atributos, perícias e recursos deste sistema voltam ao padrão, e o que você criou nele é removido. Para manter os dois, crie um novo sistema em vez disso.'))) return;
                     await this.system.resetDefinition();
                     await this.render();
                     break;
-                case 'new-npc': {
-                    const name = await promptText('Nova ficha de NPC', '', 'Nome do personagem');
+                case 'back-to-npcs':
+                    this.cameFromNpcs = false;
+                    this.stopEditing();
+                    this.goBack();
+                    return;
+                case 'new-system':
+                    openNewSystem({ library: this.system.library, onDone: () => this.render() });
+                    break;
+                case 'generate-system':
+                    await openSystemGenerator({ system: this.system, onDone: () => this.render() });
+                    break;
+                case 'import-system':
+                    importSystem({ library: this.system.library, onDone: () => this.render() });
+                    break;
+                case 'export-system':
+                    await exportSystem({ library: this.system.library, id: this.data.system.id });
+                    break;
+                case 'duplicate-system': {
+                    const name = await promptText('Duplicar sistema', `${this.data.system.name} (cópia)`, 'Nome da cópia. As fichas levam os valores que têm agora.');
                     if (!name?.trim()) return;
-                    const created = await this.system.createSheet({ name });
-                    this.selectedId = created.id;
+                    await this.system.library.duplicate(this.data.system.id, name);
                     await this.render();
                     break;
                 }
+                case 'rename-system': {
+                    const name = await promptText('Renomear sistema', this.data.system.name, 'Novo nome');
+                    if (!name?.trim() || name.trim() === this.data.system.name) return;
+                    await this.system.library.rename(this.data.system.id, name);
+                    await this.render();
+                    break;
+                }
+                case 'delete-system':
+                    if (!(await confirmDialog(`Excluir o sistema "${this.data.system.name}"?`, 'As regras dele somem de vez, e os personagens que o usam passam para outro sistema. Se tiver dúvida, exporte antes.'))) return;
+                    await this.system.library.remove(this.data.system.id);
+                    await this.render();
+                    break;
+                case 'new-npc':
+                    openCreatureForm({
+                        system: this.system, bestiary: this.bestiary, hasChat: this.data.scope.hasChat,
+                        onDone: async ([id]) => {
+                            this.selectedId = id;
+                            await this.render();
+                        },
+                    });
+                    break;
                 case 'delete-sheet': {
                     const current = this.data.sheets.find(sheet => sheet.id === this.selectedId);
                     if (!(await confirmDialog(`Excluir a ficha de ${current?.name}?`, 'Isto não pode ser desfeito.'))) return;
@@ -816,19 +987,14 @@ export class SystemView {
                     await this.system.adjustResource(this.selectedId, { resource: button.dataset.res, delta: Number(button.dataset.delta) });
                     await this.render();
                     break;
-                case 'rest': {
-                    const sheet = this.data.sheets.find(entry => entry.id === this.selectedId);
-                    if (!(await confirmDialog(`Descanso longo para ${sheet?.name}?`, 'Todos os recursos voltam ao máximo e as condições com duração acabam.'))) return;
-                    for (const resource of sheet.resources) {
-                        if (resource.current !== resource.max) await this.system.adjustResource(this.selectedId, { resource: resource.id, set: resource.max });
-                    }
-                    for (const condition of sheet.conditions.filter(entry => entry.rounds)) {
-                        await this.system.condition(this.selectedId, { action: 'remove', name: condition.name });
-                    }
-                    this.activity.add({ tool: 'ui_rest', ok: true, summary: `${sheet.name} descansou: recursos no máximo` });
-                    await this.render();
+                case 'rest':
+                    openRest({
+                        system: this.system, activity: this.activity,
+                        sheet: this.data.sheets.find(entry => entry.id === this.selectedId),
+                        hasAllies: this.data.sheets.some(entry => entry.role === 'ally' && entry.location !== 'bestiary'),
+                        onDone: () => this.render(),
+                    });
                     break;
-                }
                 case 'add-condition': {
                     const value = field => this.body.querySelector(`[data-role="${field}"]`)?.value ?? '';
                     const name = value('cond-name').trim();
@@ -867,11 +1033,25 @@ export class SystemView {
                     const sheet = this.data.sheets.find(entry => entry.id === this.selectedId);
                     const entry = sheet?.items.find(item => item.id === button.dataset.itemId);
                     if (!entry) return;
-                    const result = await this.system.useItem(this.selectedId, { item: entry.id, apply: 'none' });
-                    toastr.info(result.summary, entry.kind === 'weapon' ? 'Ataque' : 'Item');
+                    // Poção e afins sem alvo valem para quem usa; arma sem alvo só rola.
+                    const result = await this.system.useItem(this.selectedId, { item: entry.id, target: this.targetFor(entry) });
+                    const show = result.attack?.critical_threat ? toastr.success : result.hit === false ? toastr.warning : toastr.info;
+                    show(result.summary, entry.kind === 'weapon' ? 'Ataque' : 'Item');
                     this.activity.add({ tool: 'ui_roll', ok: true, summary: result.summary });
                     sharePlayerRoll(result);
                     await this.render();
+                    break;
+                }
+                case 'give-item': {
+                    const from = this.data.sheets.find(entry => entry.id === this.selectedId);
+                    openGiveItem({
+                        system: this.system, from, sheets: this.data.sheets,
+                        item: from.items.find(entry => entry.id === button.dataset.itemId),
+                        onDone: async result => {
+                            this.activity.add({ tool: 'ui_npc', ok: true, summary: result.summary });
+                            await this.render();
+                        },
+                    });
                     break;
                 }
                 case 'free-roll': {
@@ -963,10 +1143,14 @@ export class SystemView {
                     break;
                 }
                 case 'use-ability': {
-                    const result = await this.system.useAbility(this.selectedId, { ability: button.dataset.ability });
+                    const sheet = this.data.sheets.find(entry => entry.id === this.selectedId);
+                    const ability = sheet?.abilities.find(entry => entry.id === button.dataset.ability);
+                    if (!ability) return;
+                    const result = await this.system.useAbility(this.selectedId, { ability: ability.id, target: this.targetFor(ability) });
                     const show = result.check?.natural === 20 ? toastr.success : result.check?.natural === 1 ? toastr.warning : toastr.info;
                     show(result.summary, 'Habilidade');
                     this.activity.add({ tool: 'ui_roll', ok: true, summary: result.summary });
+                    sharePlayerRoll(result);
                     await this.render();
                     break;
                 }
@@ -985,8 +1169,18 @@ export class SystemView {
         try {
             if (target.matches('[data-role="sheet-select"]')) {
                 this.selectedId = target.value;
-                this.editingAbility = null;
-                this.editingItem = null;
+                this.cameFromNpcs = false;
+                this.stopEditing();
+                await this.render();
+                return;
+            }
+            if (target.matches('[data-role="target"]')) {
+                this.targetId = target.value;
+                return;
+            }
+            if (target.matches('[data-role="system-select"]')) {
+                this.stopEditing();
+                await this.system.library.select(target.value);
                 await this.render();
                 return;
             }
@@ -1021,7 +1215,15 @@ export class SystemView {
             if (!field) return;
             const { id, res } = target.dataset;
             const value = target.value;
+            if (field === 'threat' && value
+                && !(await confirmDialog('Trocar a ameaça?', 'Atributos, perícias treinadas, Vida e defesa desta ficha são refeitos para o novo nível. Itens, habilidades e textos continuam.'))) {
+                await this.render();
+                return;
+            }
             const changes = {
+                role: { role: value },
+                threat: { threat: value || 'none' },
+                profile: { [target.dataset.profile]: value },
                 name: { name: value },
                 notes: { notes: value },
                 attitude: { attitude: value },

@@ -1,8 +1,8 @@
 // Rolagens do jogador que vão para o chat: o resultado entra na caixa de mensagem (para a IA ver e usar)
 // e os comandos /teste e /dado rolam sem abrir o painel.
 
-import { getSettings } from './settings.js';
-import { errorMessage, LOG_PREFIX } from './util.js';
+import { getSettings } from './settings-store.js';
+import { errorMessage, foldText, LOG_PREFIX } from './util.js';
 
 /** Coloca o texto no fim da caixa de mensagem do SillyTavern/TauriTavern. Devolve se conseguiu. */
 export function insertIntoInput(text) {
@@ -25,7 +25,7 @@ export function sharePlayerRoll(result) {
     return insertIntoInput(rollLine(result));
 }
 
-/** "/teste Furtividade 15", "/teste Atletismo", "/teste Lyra Percepção 12" (ficha antes, se não for o jogador). */
+/** "/teste Furtividade 15", "/teste Atletismo vantagem". A ficha pode vir antes: veja splitSheet. */
 export function parseCheckArgs(text) {
     const parts = String(text ?? '').trim().split(/\s+/).filter(Boolean);
     let dc;
@@ -35,6 +35,14 @@ export function parseCheckArgs(text) {
     if (['vantagem', 'advantage', 'adv'].includes(last)) { mode = 'advantage'; parts.pop(); }
     else if (['desvantagem', 'disadvantage', 'dis'].includes(last)) { mode = 'disadvantage'; parts.pop(); }
     return { check: parts.join(' '), dc, mode };
+}
+
+/** "Lyra Percepção" → a ficha da Lyra e a perícia, se houver uma ficha com esse começo; senão, o jogador. */
+export function splitSheet(text, sheetNames) {
+    const wanted = foldText(text);
+    const name = [...sheetNames].sort((a, b) => b.length - a.length).find(item => wanted.startsWith(`${foldText(item)} `));
+    if (!name) return { sheet: '', check: text };
+    return { sheet: name, check: text.trim().split(/\s+/).slice(name.trim().split(/\s+/).length).join(' ') };
 }
 
 export function registerRollCommands({ system, activity }) {
@@ -57,14 +65,18 @@ export function registerRollCommands({ system, activity }) {
         context.SlashCommandParser.addCommandObject(context.SlashCommand.fromProps({
             name: 'teste',
             aliases: ['check', 'pericia'],
-            helpString: 'Rola um teste da sua ficha (Agent Studio) e põe o resultado na caixa de mensagem. Ex.: /teste Furtividade 15, /teste Atletismo vantagem.',
+            helpString: 'Rola um teste da sua ficha (Agent Studio) e põe o resultado na caixa de mensagem. Ex.: /teste Furtividade 15, /teste Atletismo vantagem, /teste Lyra Percepção 12.',
             callback: async (named, unnamed) => {
                 const { check, dc, mode } = parseCheckArgs(unnamed);
                 if (!check) {
                     toastr.info('Use: /teste Perícia [CD], por exemplo /teste Furtividade 15.');
                     return '';
                 }
-                return run('Teste', () => system.roll('', { check, dc, mode }));
+                return run('Teste', async () => {
+                    const { sheets } = await system.listSheets();
+                    const target = splitSheet(check, sheets.map(sheet => sheet.name));
+                    return system.roll(target.sheet, { check: target.check, dc, mode });
+                });
             },
         }));
         context.SlashCommandParser.addCommandObject(context.SlashCommand.fromProps({
@@ -77,7 +89,7 @@ export function registerRollCommands({ system, activity }) {
                     toastr.info('Use: /dado 2d6+3');
                     return '';
                 }
-                return run('Dados', () => system.rollDice({ expression, sheet: /[a-z]{3}/i.test(expression.replace(/d\d+/gi, '')) ? '' : undefined }));
+                return run('Dados', () => system.rollDice({ expression }));
             },
         }));
         return true;

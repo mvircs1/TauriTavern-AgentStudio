@@ -87,7 +87,8 @@ describe('básicos', () => {
         await call('sheet_update', { attributes: [{ name: 'Força', score: 14 }] });
         const withSheet = await call('roll_dice', { expression: '1d20+FOR', sheet: 'Aria' });
         assert.equal(withSheet.total, 20);
-        await assert.rejects(call('roll_dice', { expression: '1d8+FOR' }), /pass "sheet"/);
+        // Sem dizer de quem, os nomes de atributo são os da ficha do jogador.
+        assert.match((await call('roll_dice', { expression: '1d8+FOR' })).read_this, /1d8\+FOR/);
         await assert.rejects(call('roll_dice', { expression: 'muito' }), /Invalid expression/);
     });
 

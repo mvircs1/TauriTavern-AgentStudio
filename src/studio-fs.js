@@ -383,7 +383,8 @@ export class StudioFS {
         });
     }
 
-    read({ path, startLine, lineCount, maxChars } = {}) {
+    /** Lê por linhas. Uma linha maior que o limite continua por `startChar` (posição dentro da linha inicial). */
+    read({ path, startLine, lineCount, maxChars, startChar } = {}) {
         return this.run(async () => {
             const { path: filePath, id } = this.requireFile(path);
             const text = await this.loadContent(id);
@@ -397,7 +398,8 @@ export class StudioFS {
                 : clampInt(lineCount, { min: 1, max: available, fallback: available });
             const limit = clampInt(maxChars, { min: 1, max: READ_MAX_CHARS, fallback: READ_DEFAULT_CHARS });
 
-            const selected = lines.slice(start - 1, start - 1 + count).join('\n');
+            const skip = clampInt(startChar, { min: 0, max: lines[start - 1]?.length ?? 0, fallback: 0 });
+            const selected = lines.slice(start - 1, start - 1 + count).join('\n').slice(skip);
             const { text: content, truncated } = truncate(selected, limit);
             const endLine = start + Math.max(countLines(content), 1) - 1;
 
@@ -412,6 +414,8 @@ export class StudioFS {
             };
             if (truncated) {
                 result.next_start_line = endLine;
+                // Cortou no meio de uma linha só: sem a posição, a próxima leitura repetiria o mesmo pedaço.
+                if (endLine === start) result.next_start_char = skip + content.length;
             } else if (endLine < totalLines) {
                 result.next_start_line = endLine + 1;
             }

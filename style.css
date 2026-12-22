@@ -1453,3 +1453,363 @@
     font-size: 0.9em;
     color: var(--agst-accent);
 }
+
+/* ---------- janelas por cima do painel ---------- */
+
+.agst-modal {
+    position: absolute;
+    inset: 0;
+    z-index: 5;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 12px;
+    background: rgba(0, 0, 0, 0.55);
+}
+
+.agst-modal-box {
+    display: flex;
+    flex-direction: column;
+    width: min(620px, 100%);
+    max-height: 100%;
+    border: 1px solid var(--agst-border);
+    border-radius: 10px;
+    background: linear-gradient(var(--agst-bg), var(--agst-bg)), #17181b;
+    box-shadow: 0 12px 40px rgba(0, 0, 0, 0.6);
+    overflow: hidden;
+}
+
+.agst-modal-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 8px 12px;
+    border-bottom: 1px solid var(--agst-border);
+}
+
+.agst-modal-head h4 {
+    margin: 0;
+    overflow-wrap: anywhere;
+}
+
+.agst-modal-body {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 12px;
+    overflow-y: auto;
+}
+
+.agst-modal-body > p {
+    margin: 0;
+}
+
+.agst-modal-body .text_pole {
+    width: 100%;
+    margin: 0;
+}
+
+.agst-modal [hidden] {
+    display: none !important;
+}
+
+.agst-field {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.agst-share-text.text_pole {
+    font-family: monospace;
+    font-size: 0.85em;
+}
+
+.agst-template-list,
+.agst-ai-list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.agst-template,
+.agst-ai-item {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    padding: 8px;
+    border: 1px solid var(--agst-border);
+    border-radius: 8px;
+    cursor: pointer;
+}
+
+.agst-template:has(input:checked),
+.agst-ai-item:has(input:checked) {
+    border-color: var(--agst-accent);
+}
+
+.agst-template input,
+.agst-ai-item input {
+    flex: none;
+    margin: 3px 0 0;
+}
+
+.agst-ai-summary {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    line-height: 1.4;
+}
+
+/* ---------- sistemas salvos ---------- */
+
+.agst-library-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.agst-library-row select.text_pole {
+    flex: 1;
+    min-width: 0;
+    margin: 0;
+}
+
+.agst-icon-button[disabled] {
+    opacity: 0.35;
+    cursor: default;
+}
+
+/* ---------- NPCs ---------- */
+
+.agst-npc-toolbar,
+.agst-npc-filters {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+}
+
+.agst-npc-toolbar .menu_button {
+    margin: 0;
+    width: auto;
+    white-space: nowrap;
+}
+
+.agst-npc-toolbar .menu_button[disabled],
+.agst-npc .menu_button[disabled],
+.agst-campaign .menu_button[disabled] {
+    opacity: 0.4;
+    pointer-events: none;
+}
+
+.agst-npc-filters {
+    flex-wrap: nowrap;
+    margin-top: 8px;
+}
+
+.agst-npc-filters input.text_pole {
+    flex: 1;
+    min-width: 0;
+    margin: 0;
+}
+
+.agst-npc-filters select.text_pole {
+    width: auto;
+    max-width: 45%;
+    margin: 0;
+}
+
+.agst-npc-group {
+    margin: 14px 0 6px !important;
+}
+
+.agst-npc-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+    gap: 8px;
+}
+
+.agst-npc {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+    padding: 10px;
+    border: 1px solid var(--agst-border);
+    border-radius: 8px;
+    background: rgba(0, 0, 0, 0.18);
+}
+
+.agst-npc.is-down,
+.agst-camp-turn.is-down {
+    opacity: 0.65;
+}
+
+.agst-npc-name {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+    overflow-wrap: anywhere;
+}
+
+.agst-npc-name:hover b {
+    color: var(--agst-accent);
+}
+
+.agst-npc-badges {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+}
+
+.agst-badge-danger {
+    background: rgba(217, 83, 79, 0.35);
+}
+
+.agst-npc-life {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+}
+
+.agst-npc-life .agst-res-bar {
+    flex: 1 1 100%;
+    margin: 0;
+}
+
+.agst-camp-turn .agst-npc-life .agst-res-bar {
+    flex: 1 1 60px;
+}
+
+.agst-npc .agst-number.text_pole,
+.agst-npc-life .agst-number.text_pole {
+    width: 62px;
+    margin: 0;
+}
+
+.agst-icon-button.agst-danger {
+    color: #e57373;
+}
+
+.agst-icon-button.agst-heal {
+    color: #81c784;
+}
+
+.agst-npc-kit,
+.agst-npc-text {
+    font-size: 0.9em;
+    line-height: 1.35;
+    overflow-wrap: anywhere;
+}
+
+.agst-npc .agst-card-actions {
+    flex-wrap: wrap;
+    margin-top: auto;
+}
+
+.agst-npc .agst-card-actions .menu_button {
+    margin: 0;
+    width: auto;
+}
+
+.agst-npc-profile {
+    margin: 8px 0;
+}
+
+.agst-npc-details {
+    margin-bottom: 8px;
+}
+
+.agst-npc-details summary {
+    cursor: pointer;
+}
+
+.agst-npc-details .agst-field {
+    margin-top: 6px;
+}
+
+.agst-npc-details .text_pole {
+    width: 100%;
+    margin: 0;
+}
+
+.agst-target {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    margin-top: 12px;
+}
+
+.agst-target select.text_pole {
+    flex: 1 1 180px;
+    width: auto;
+    min-width: 0;
+    margin: 0;
+}
+
+@media (max-width: 760px) {
+    .agst-npc-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .agst-npc-life .agst-icon-button,
+    .agst-npc .agst-icon-button {
+        min-width: 38px;
+        min-height: 38px;
+    }
+
+    .agst-modal {
+        align-items: flex-start;
+        padding: 8px;
+    }
+}
+
+.agst-npc-details summary {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.agst-npc-details[open] summary .agst-muted {
+    display: none;
+}
+
+.agst-library .agst-sys-form-actions {
+    margin: 8px 0;
+}
+
+@media (max-width: 760px) {
+    /* 8 abas: sem o título, todas cabem num celular comum. */
+    .agst-title {
+        display: none;
+    }
+
+    .agst-header {
+        padding-left: 6px;
+    }
+
+    .agst-tabs {
+        flex: 1;
+        justify-content: space-between;
+    }
+
+    .agst-camp-turn .agst-npc-life .agst-res-bar {
+        flex-basis: 100%;
+    }
+}
+
+@media (max-width: 760px) {
+    .agst-npc-profile {
+        grid-template-columns: 1fr 1fr;
+    }
+}

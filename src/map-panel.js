@@ -3,6 +3,7 @@
 
 import { buildFillMessages, buildLoreContext, FILL_MODES, listConnectionProfiles, parseFillResponse, requestFill } from './map-fill.js';
 import { LEVEL_LABELS } from './map.js';
+import { getSettings, saveSettings } from './settings-store.js';
 import { confirmDialog, promptText } from './ui.js';
 import { errorMessage, escapeHtml, foldText, LOG_PREFIX } from './util.js';
 
@@ -316,8 +317,8 @@ export class MapView {
             mode,
             books: books.map(name => ({ name, checked: active.has(name) })),
             profiles: listConnectionProfiles(),
-            profileId: this.lastProfileId ?? '',
-            maxTokens: this.lastMaxTokens ?? 4096,
+            profileId: getSettings().aiProfileId ?? '',
+            maxTokens: getSettings().aiMaxTokens ?? 4096,
             extra: '',
             status: 'form',
             plan: null,
@@ -399,8 +400,10 @@ export class MapView {
         fill.profileId = value('profileId') ?? '';
         fill.maxTokens = Math.max(512, Math.min(64000, Number(value('maxTokens')) || 4096));
         fill.extra = value('extra') ?? '';
-        this.lastProfileId = fill.profileId;
-        this.lastMaxTokens = fill.maxTokens;
+        const settings = getSettings();
+        settings.aiProfileId = fill.profileId;
+        settings.aiMaxTokens = fill.maxTokens;
+        saveSettings();
     }
 
     async runFill() {

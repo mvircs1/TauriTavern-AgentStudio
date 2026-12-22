@@ -15,6 +15,7 @@ import {
 } from './util.js';
 import { SystemView } from './system-panel.js';
 import { MapView } from './map-panel.js';
+import { NpcView } from './npc-panel.js';
 import { CampaignView } from './campaign-panel.js';
 import { confirmDialog, downloadText, promptText, renderMarkdown } from './ui.js';
 
@@ -40,18 +41,21 @@ const TOOL_LABELS = {
     sheet_condition: 'Condição', combat: 'Combate', quest: 'Missão', game_time: 'Tempo',
     sheet_item: 'Item', sheet_ability: 'Habilidade', ability_use: 'Usou habilidade',
     ui_rest: 'Descanso (você)', ui_time: 'Tempo (você)', ui_combat: 'Combate (você)',
-    ui_roll: 'Teste (você)',
+    ui_roll: 'Teste (você)', ui_npc: 'NPCs (você)',
+    sheet_money: 'Dinheiro', sheet_rest: 'Descanso', roll_dice: 'Dados', item_use: 'Usou item', bestiary: 'Bestiário',
     undo: 'Desfeito',
 };
 
 export class StudioPanel {
-    constructor({ fs, lore, activity, system, map, campaign = null }) {
+    constructor({ fs, lore, activity, system, map, campaign = null, bestiary = null }) {
         this.fs = fs;
         this.lore = lore;
         this.activity = activity;
         this.system = system;
         this.map = map;
         this.campaign = campaign;
+        this.bestiary = bestiary;
+        this.npcView = null;
         this.campaignView = null;
         this.systemView = null;
         this.mapView = null;
@@ -118,6 +122,7 @@ export class StudioPanel {
                     <nav class="agst-tabs">
                         <button type="button" class="agst-tab" data-tab="files"><i class="fa-solid fa-folder"></i><span>Arquivos</span></button>
                         <button type="button" class="agst-tab" data-tab="system"><i class="fa-solid fa-dice-d20"></i><span>Sistema</span></button>
+                        <button type="button" class="agst-tab" data-tab="npcs"><i class="fa-solid fa-users"></i><span>NPCs</span></button>
                         <button type="button" class="agst-tab" data-tab="map"><i class="fa-solid fa-map-location-dot"></i><span>Mapa</span></button>
                         <button type="button" class="agst-tab" data-tab="campaign"><i class="fa-solid fa-scroll"></i><span>Campanha</span></button>
                         <button type="button" class="agst-tab" data-tab="backups"><i class="fa-solid fa-clock-rotate-left"></i><span>Backups</span></button>
@@ -167,6 +172,8 @@ export class StudioPanel {
 
                 <section class="agst-panel agst-system" data-panel="system" hidden></section>
 
+                <section class="agst-panel agst-system" data-panel="npcs" hidden></section>
+
                 <section class="agst-panel agst-system" data-panel="map" hidden></section>
 
                 <section class="agst-panel agst-system" data-panel="campaign" hidden></section>
@@ -213,14 +220,36 @@ export class StudioPanel {
 
         this.systemView = new SystemView({
             system: this.system,
+            bestiary: this.bestiary,
             lore: this.lore,
             activity: this.activity,
             container: root.querySelector('[data-panel="system"]'),
+            goBack: () => this.switchTab('npcs'),
         });
         this.systemView.mount();
         this.system.onChange(() => {
             if (this.isOpen() && this.tab === 'system') this.systemView.refresh();
         });
+
+        if (this.bestiary) {
+            this.npcView = new NpcView({
+                system: this.system,
+                bestiary: this.bestiary,
+                lore: this.lore,
+                map: this.map,
+                campaign: this.campaign,
+                activity: this.activity,
+                container: root.querySelector('[data-panel="npcs"]'),
+                openSheet: id => {
+                    this.systemView.openSheet(id);
+                    this.switchTab('system');
+                },
+            });
+            this.npcView.mount();
+            this.system.onChange(() => {
+                if (this.isOpen() && this.tab === 'npcs') this.npcView.refresh();
+            });
+        }
 
         if (this.map) {
             this.mapView = new MapView({
@@ -274,6 +303,7 @@ export class StudioPanel {
         const render = {
             files: () => this.refreshFiles(),
             system: () => this.systemView.render(),
+            npcs: () => this.npcView?.render(),
             map: () => this.mapView?.render(),
             campaign: () => this.campaignView?.render(),
             backups: () => this.renderBackups(),

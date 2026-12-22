@@ -1,12 +1,14 @@
 // Agent Studio: add-on do modo Agent do TauriTavern.
 // 1) Um estúdio global de arquivos que o Agent (e você) organiza, cria e edita.
 // 2) Ferramentas para o Agent ler e editar os lorebooks (World Info), com backup automático.
-// 3) Um sistema de RPG simples (atributos, perícias, Vida/Mana, condições, testes de dados) com fichas.
+// 3) Sistemas de RPG salvos (atributos, perícias, Vida/Mana, condições, testes de dados), com fichas de
+//    jogador, NPCs e monstros, e um bestiário global.
 // 4) Mapas em três níveis (mundo, região, local), com o local atual no prompt.
 // 5) Campanha por chat: relógio do jogo, combate (iniciativa e rodadas) e missões, com o estado no prompt.
 
 import { ActivityLog } from './src/activity.js';
 import { registerRollCommands } from './src/chat-rolls.js';
+import { BestiaryService } from './src/bestiary.js';
 import { CampaignService } from './src/campaign.js';
 import { LorebookService } from './src/lorebook.js';
 import { MapService } from './src/map.js';
@@ -76,6 +78,7 @@ async function init() {
     const activity = new ActivityLog(storage);
     await activity.load();
     const system = new SystemService(storage, lore);
+    const bestiary = new BestiaryService(system);
     await system.run(() => undefined);
     const map = new MapService(storage, lore, system);
     const campaign = new CampaignService(system);
@@ -92,8 +95,9 @@ async function init() {
     system.journal = journal;
     map.journal = journal;
     campaign.journal = journal;
+    bestiary.journal = journal;
     // A ordem importa: primeiro desfaz (ao regenerar), depois atualiza o local no prompt.
-    const rollback = new RollbackManager({ journal, fs, lore, system, map, campaign, activity, getSettings });
+    const rollback = new RollbackManager({ journal, fs, lore, system, map, campaign, bestiary, activity, getSettings });
     rollback.install();
     const locationPrompt = new LocationPrompt({ map, system, getSettings });
     locationPrompt.install();
@@ -101,11 +105,11 @@ async function init() {
     statePrompt.install();
 
     const bridge = new AgentToolBridge({
-        definitions: buildToolDefinitions({ fs, lore, system, map, campaign }),
+        definitions: buildToolDefinitions({ fs, lore, system, map, campaign, bestiary }),
         activity,
         getSettings,
     });
-    const panel = new StudioPanel({ fs, lore, activity, system, map, campaign });
+    const panel = new StudioPanel({ fs, lore, activity, system, map, campaign, bestiary });
 
     const drawer = renderSettingsDrawer({ bridge, panel, storageKind: storage.kind });
     addMenuButton(panel);
@@ -145,7 +149,7 @@ async function init() {
     drawer?.renderStatus();
 
     // Atalho para depuração pelo console: AgentStudio.fs.list(), AgentStudio.bridge.registeredIds() etc.
-    globalThis.AgentStudio = { fs, lore, activity, system, map, campaign, locationPrompt, statePrompt, bridge, panel, storage, journal, rollback };
+    globalThis.AgentStudio = { fs, lore, activity, system, bestiary, map, campaign, locationPrompt, statePrompt, bridge, panel, storage, journal, rollback };
     console.info(LOG_PREFIX, `Pronto. ${bridge.registeredIds().length} ferramenta(s) registrada(s); armazenamento: ${storage.kind}.`);
 }
 

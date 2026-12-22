@@ -2,7 +2,7 @@
 // chat) e o mapa atual, com um prompt auxiliar opcional, usando a conexão atual ou um Perfil de
 // Conexão separado (outro modelo/API). A resposta vem em JSON e vira uma prévia antes de aplicar.
 
-import { LOG_PREFIX } from './util.js';
+import { LOG_PREFIX, parseJsonLoose } from './util.js';
 
 const DEFAULT_CONTEXT_CHARS = 30_000;
 
@@ -123,26 +123,17 @@ export async function requestFill(messages, { profileId = '', maxTokens = 4096, 
 
 /** Tira o JSON da resposta (aceita bloco ```json, texto antes/depois, objeto já parseado). */
 export function parseFillResponse(response) {
-    if (response && typeof response === 'object') return validatePlan(response);
-    const text = String(response ?? '').trim();
-    if (!text) throw new Error('A IA não respondeu nada.');
-    const fenced = /```(?:json)?\s*([\s\S]*?)```/i.exec(text);
-    const candidate = fenced ? fenced[1] : text;
-    const start = candidate.indexOf('{');
-    const end = candidate.lastIndexOf('}');
-    if (start === -1 || end <= start) throw new Error('A resposta não tem um JSON. Tente de novo ou use outro modelo.');
-    let parsed;
+    return validatePlan(parseAiJson(response));
+}
+
+/** JSON da resposta de um modelo, com um erro que diz o que fazer. */
+export function parseAiJson(response) {
     try {
-        parsed = JSON.parse(candidate.slice(start, end + 1));
-    } catch {
-        // Conserta vírgulas sobrando, um erro comum de modelos.
-        try {
-            parsed = JSON.parse(candidate.slice(start, end + 1).replace(/,\s*([}\]])/g, '$1'));
-        } catch (error) {
-            throw new Error(`Não consegui ler o JSON da resposta (${error.message}). Tente de novo ou use outro modelo.`);
-        }
+        return parseJsonLoose(response);
+    } catch (error) {
+        const reason = String(response ?? '').trim() ? error.message : 'A IA não respondeu nada.';
+        throw new Error(`${reason} Tente de novo, aumente o máximo de tokens ou use outro modelo.`);
     }
-    return validatePlan(parsed);
 }
 
 function validatePlan(plan) {

@@ -192,7 +192,7 @@ export function currentRunIdOfMessage(message) {
     return runIdOf(message.extra);
 }
 
-const PART_LABELS = { files: 'arquivo(s)', lorebooks: 'lorebook(s)', sheets: 'ficha(s)', map: 'mapa', campaign: 'campanha' };
+const PART_LABELS = { files: 'arquivo(s)', lorebooks: 'lorebook(s)', sheets: 'ficha(s)', bestiary: 'criatura(s) do bestiário', map: 'mapa', campaign: 'campanha' };
 
 /**
  * Desfaz e refaz as alterações das runs:
@@ -201,7 +201,7 @@ const PART_LABELS = { files: 'arquivo(s)', lorebooks: 'lorebook(s)', sheets: 'fi
  * - quando uma run falha ou é cancelada sem deixar mensagem no chat, desfaz.
  */
 export class RollbackManager {
-    constructor({ journal, fs, lore, system, map = null, campaign = null, activity, getSettings }) {
+    constructor({ journal, fs, lore, system, map = null, campaign = null, bestiary = null, activity, getSettings }) {
         this.journal = journal;
         this.activity = activity;
         this.getSettings = getSettings;
@@ -217,6 +217,7 @@ export class RollbackManager {
                 part: 'sheets', service: system, match: kind => kind === 'sheet',
                 restore: async (s, e, chatId) => (await s.undoEntries(e, chatId)).restored,
             },
+            { part: 'bestiary', service: bestiary, match: kind => kind === 'bestiary', restore: (s, e) => s.undoEntries(e) },
             { part: 'map', service: map, match: kind => kind.startsWith('map_'), restore: (s, e, chatId) => s.undoEntries(e, chatId) },
             { part: 'campaign', service: campaign, match: kind => kind === 'campaign', restore: (s, e, chatId) => s.undoEntries(e, chatId) },
         ].filter(item => item.service);
@@ -413,6 +414,7 @@ export class RollbackManager {
             files: result.totals.files ?? 0,
             lorebooks: result.totals.lorebooks ?? 0,
             sheets: result.totals.sheets ?? 0,
+            bestiary: result.totals.bestiary ?? 0,
             map: result.totals.map ?? 0,
             campaign: result.totals.campaign ?? 0,
         };

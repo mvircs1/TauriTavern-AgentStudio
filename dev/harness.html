@@ -69,12 +69,33 @@
             ],
             connections: [{ from: "Taverna do Vento", to: "Mercado Alto", description: "rua das lanternas", two_way: true }],
         });
+        // "Criar com IA": NPCs e sistema (escolhido pelo texto do pedido).
+        const fakeCreatures = JSON.stringify({
+            creatures: [
+                { name: "Velho Tomás", role: "npc", threat: "weak", type: "pescador", appearance: "Rede no ombro e um olho branco.", personality: "Fala pouco e olha para o mar.", goal: "Esconder o que pescou.", secret: "Encontrou o corpo.", attitude: "desconfiado", money: 4 },
+                { name: "Afogado", role: "monster", threat: "strong", type: "morto-vivo", appearance: "Pele inchada, algas no lugar do cabelo.", personality: "Puxa todos para a água.", attributes: [{ name: "Força", score: 16 }, { name: "Nado", score: 9 }],
+                  abilities: [{ name: "Abraço Gelado", description: "Agarra e congela.", cost: 2, cost_resource: "Mana", check: "Força", effect: "2d6", effect_mode: "damage" }],
+                  items: [{ name: "Garras", kind: "weapon", attack: "Força", damage: "1d8+2", damage_type: "corte", slot: "natural" }] },
+            ],
+        });
+        const fakeSystem = JSON.stringify({
+            name: "Zumbis", currency: "Tampinhas", default_score: 2,
+            dice: { countMode: "attribute", fixedCount: 1, sides: 6, keep: "sum", attributeBonus: "none", zeroRule: "lowest2" },
+            attributes: [{ name: "Força" }, { name: "Agilidade" }, { name: "Mente" }],
+            skills: [{ name: "Luta", attribute: "Força" }, { name: "Furtividade", attribute: "Agilidade" }, { name: "Remendar", attribute: "Mente" }],
+            training_levels: [{ name: "Treinado", bonus: 2 }], resources: [{ name: "Vida", default_max: 12 }, { name: "Fome", default_max: 10 }],
+            stats: [{ name: "Defesa", base: 5, attribute: "Agilidade", is_defense: true }],
+        });
+        const fakeReply = messages => {
+            const system = messages[0]?.content ?? "";
+            return system.startsWith("You create NPCs") ? fakeCreatures : system.startsWith("You design rules") ? fakeSystem : fakePlan;
+        };
         window.__fillCalls = [];
         st.context.ConnectionManagerRequestService = {
             getSupportedProfiles: () => [{ id: "p1", name: "Gemini Flash", model: "gemini-flash" }],
-            sendRequest: async (id, messages, max, options) => { window.__fillCalls.push({ id, messages, max, options }); await new Promise(r => setTimeout(r, 300)); return { content: "Aqui está:" + String.fromCharCode(10) + "`".repeat(3) + "json" + String.fromCharCode(10) + fakePlan + String.fromCharCode(10) + "`".repeat(3) }; },
+            sendRequest: async (id, messages, max, options) => { window.__fillCalls.push({ id, messages, max, options }); await new Promise(r => setTimeout(r, 300)); return { content: "Aqui está:" + String.fromCharCode(10) + "`".repeat(3) + "json" + String.fromCharCode(10) + fakeReply(messages) + String.fromCharCode(10) + "`".repeat(3) }; },
         };
-        st.context.generateRaw = async (input) => { window.__fillCalls.push({ raw: input }); return fakePlan; };
+        st.context.generateRaw = async (input) => { window.__fillCalls.push({ raw: input }); await new Promise(r => setTimeout(r, 400)); return fakeReply([{ content: input.systemPrompt }]); };
         st.SillyTavern.libs = {};
 
         const agent = createAgentMock();

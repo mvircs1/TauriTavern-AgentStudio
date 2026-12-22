@@ -1,6 +1,7 @@
 // Campanha de cada chat: relógio do jogo, combate (iniciativa, rodadas, turnos) e diário de missões.
 // Tudo fica no próprio chat (chat_metadata.agent_studio.campaign), então acompanha branches e exportações.
 
+import { ROLES } from './creature.js';
 import { createSerialQueue, foldText, generateId, LOG_PREFIX } from './util.js';
 
 const CHAT_META_KEY = 'agent_studio';
@@ -218,6 +219,13 @@ export class CampaignService {
 
     /** Avança ou acerta o relógio do jogo e o clima. */
     time({ advanceMinutes = 0, advanceHours = 0, advanceDays = 0, setTime, setDay, weather, note, runId } = {}) {
+        const given = value => value !== undefined && value !== null && value !== '' && value !== 0;
+        if (![advanceMinutes, advanceHours, advanceDays, setTime, setDay].some(given) && weather === undefined && note === undefined) {
+            // Só consulta: não liga o relógio nem grava nada.
+            return this.snapshot().then(({ clock }) => (clock
+                ? { now: formatClock(clock), note: clock.note || undefined }
+                : { now: 'no clock yet', note: 'The clock starts when you advance or set the time.' }));
+        }
         return this.change(runId, campaign => {
             const clock = campaign.clock ?? { day: 1, minutes: 8 * 60, weather: '', note: '' };
             const before = formatClock(clock);
@@ -250,7 +258,8 @@ export class CampaignService {
         const info = await this.system.systemInfo({ section: 'all' });
         const statNames = (info.stats ?? []).map(stat => stat.name);
         const check = statNames.find(name => /inici|initiat/i.test(foldText(name)))
-            ?? (info.attributes ?? []).map(a => a.name).find(name => /destr|dex|agil/i.test(foldText(name)))
+            ?? (info.skills ?? []).map(skill => skill.name).find(name => /inici|initiat/i.test(foldText(name)))
+            ?? (info.attributes ?? []).map(a => a.name).find(name => /destr|dex|agil|reflex/i.test(foldText(name)))
             ?? (info.attributes ?? [])[0]?.name;
         const roll = await this.system.roll(sheetRef, { check, reason: 'Iniciativa' });
         return { total: roll.total, math: roll.math, sheet: roll.sheet };
@@ -277,7 +286,33 @@ export class CampaignService {
         return { entry: { sheetId: null, name, initiative }, detail: `${name}: ${given !== null ? `${given} (dada)` : `1d20: ${initiative} (sem ficha)`}` };
     }
 
-    combatView(combat) {
+    /** Fichas caídas (Vida em 0) e quem é hostil, para pular turnos e avisar o fim da luta. */
+    async standing() {
+        try {
+            const { sheets } = await this.system.listSheets();
+            return new Map(sheets.map(sheet => [sheet.id, { down: sheet.down === true, player: sheet.kind === 'player', hostile: ROLES[sheet.role]?.hostile === true }]));
+        } catch {
+            return new Map();
+        }
+    }
+
+    /**
+     * Tira repetidos: a mesma ficha não entra duas vezes, e criaturas sem ficha com o mesmo nome ganham
+     * número ("Lobo", "Lobo 2"), para dar para saber de quem é a vez.
+     */
+    enroll(order, built) {
+        const added = [];
+        for (const { entry, detail } of built) {
+            if (entry.sheetId && order.some(other => other.sheetId === entry.sheetId)) continue;
+            let name = entry.name;
+            for (let n = 2; order.some(other => foldText(other.name) === foldText(name)); n++) name = `${entry.name} ${n}`;
+            order.push({ id: generateId('t'), ...entry, name });
+            added.push(name === entry.name ? detail : detail.replace(entry.name, name));
+        }
+        return added;
+    }
+
+    combatView(combat, standing = new Map()) {
         if (!combat) return { active: false };
         const current = combat.order[combat.turn];
         return {
@@ -285,14 +320,14 @@ export class CampaignService {
             round: combat.round,
             turn_of: current.name,
             next_up: combat.order[(combat.turn + 1) % combat.order.length].name,
-            order: combat.order.map((entry, index) => `${index === combat.turn ? '▶ ' : ''}${entry.name} (${entry.initiative})${entry.sheetId ? '' : ' [no sheet]'}`),
+            order: combat.order.map((entry, index) => `${index === combat.turn ? '▶ ' : ''}${entry.name} (${entry.initiative})${entry.sheetId ? '' : ' [no sheet]'}${standing.get(entry.sheetId)?.down ? ' [down]' : ''}`),
         };
     }
 
     combat({ action = 'status', participants, runId } = {}) {
         const act = ['start', 'next', 'add', 'remove', 'end', 'status'].includes(action) ? action : 'status';
         if (act === 'status') {
-            return this.snapshot().then(campaign => this.combatView(campaign.combat));
+            return this.snapshot().then(async campaign => this.combatView(campaign.combat, await this.standing()));
         }
         const list = Array.isArray(participants) ? participants : participants ? [participants] : [];
         return this.change(runId, async campaign => {
@@ -301,11 +336,13 @@ export class CampaignService {
                 if (list.length > MAX_PARTICIPANTS) throw new Error(`At most ${MAX_PARTICIPANTS} participants.`);
                 const built = [];
                 for (const item of list) built.push(await this.participant(item));
-                const order = built.map(item => ({ id: generateId('t'), ...item.entry })).sort((a, b) => b.initiative - a.initiative);
+                const order = [];
+                const rolls = this.enroll(order, built);
+                order.sort((a, b) => b.initiative - a.initiative);
                 campaign.combat = normalizeCombat({ round: 1, turn: 0, order, startedAt: new Date().toISOString() });
                 return {
                     ...this.combatView(campaign.combat),
-                    initiative_rolls: built.map(item => item.detail),
+                    initiative_rolls: rolls,
                     read_this: `Combat started, round 1. It is ${campaign.combat.order[0].name}'s turn. Narrate one turn at a time and call combat {"action":"next"} after each creature acts.`,
                 };
             }
@@ -317,15 +354,13 @@ export class CampaignService {
             }
             if (act === 'add') {
                 if (!list.length) throw new Error('"participants" is required.');
-                const details = [];
-                for (const item of list) {
-                    const built = await this.participant(item);
-                    details.push(built.detail);
-                    const current = combat.order[combat.turn];
-                    combat.order.push({ id: generateId('t'), ...built.entry });
-                    combat.order.sort((a, b) => b.initiative - a.initiative);
-                    combat.turn = combat.order.indexOf(current);
-                }
+                const built = [];
+                for (const item of list) built.push(await this.participant(item));
+                const current = combat.order[combat.turn];
+                const details = this.enroll(combat.order, built);
+                if (!details.length) throw new Error('They are already in the combat.');
+                combat.order.sort((a, b) => b.initiative - a.initiative);
+                combat.turn = combat.order.indexOf(current);
                 campaign.combat = normalizeCombat(combat);
                 return { ...this.combatView(campaign.combat), initiative_rolls: details };
             }
@@ -348,21 +383,49 @@ export class CampaignService {
                 campaign.combat = normalizeCombat(combat);
                 return { ...this.combatView(campaign.combat), removed };
             }
-            // next
-            combat.turn += 1;
-            let expired = [];
-            if (combat.turn >= combat.order.length) {
-                combat.turn = 0;
-                combat.round += 1;
-                // Nova rodada: condições com duração perdem 1 rodada.
-                const ids = combat.order.map(entry => entry.sheetId).filter(Boolean);
-                if (ids.length) expired = await this.system.tickConditions(ids, { runId });
+            // next: pula NPCs caídos (o jogador sempre tem a vez dele, mesmo a 0 de Vida)
+            const standing = await this.standing();
+            const expired = [];
+            const skipped = [];
+            const canAct = entry => {
+                const status = standing.get(entry.sheetId);
+                return !status?.down || status.player;
+            };
+            for (let step = 0; step < combat.order.length; step++) {
+                combat.turn += 1;
+                if (combat.turn >= combat.order.length) {
+                    combat.turn = 0;
+                    combat.round += 1;
+                    // Nova rodada: condições com duração perdem 1 rodada.
+                    const ids = combat.order.map(entry => entry.sheetId).filter(Boolean);
+                    if (ids.length) expired.push(...await this.system.tickConditions(ids, { runId }));
+                }
+                if (canAct(combat.order[combat.turn])) break;
+                skipped.push(combat.order[combat.turn].name);
             }
             campaign.combat = normalizeCombat(combat);
-            const view = this.combatView(campaign.combat);
+            const view = this.combatView(campaign.combat, standing);
+            if (skipped.length) view.skipped_down = skipped;
+            const enemies = combat.order.filter(entry => !entry.sheetId || standing.get(entry.sheetId)?.hostile);
+            if (enemies.length && enemies.every(entry => standing.get(entry.sheetId)?.down)) {
+                view.note = 'Every enemy is down: call combat {"action":"end"} if the fight is over.';
+            }
             if (expired.length) view.conditions_ended = expired.map(item => `${item.condition} (${item.sheet})`);
             view.read_this = `Round ${view.round}: now it is ${view.turn_of}'s turn.`;
             return view;
+        });
+    }
+
+    /** Volta um turno (corrigir um toque a mais). Não devolve as rodadas das condições. */
+    previousTurn() {
+        return this.change(null, campaign => {
+            const { combat } = campaign;
+            if (!combat || (combat.round === 1 && combat.turn === 0)) return;
+            combat.turn -= 1;
+            if (combat.turn < 0) {
+                combat.turn = combat.order.length - 1;
+                combat.round -= 1;
+            }
         });
     }
 
@@ -439,11 +502,14 @@ export class CampaignService {
             };
             mark(completeObjectives, true);
             mark(uncheckObjectives, false);
+            // Acha todos antes de tirar: os números valem para a lista como ela estava.
+            const doomed = new Set();
             for (const ref of lines(removeObjectives)) {
                 const objective = findIn(quest.objectives, ref, 'text');
-                if (objective) quest.objectives = quest.objectives.filter(o => o !== objective);
+                if (objective) doomed.add(objective);
                 else missing.push(ref);
             }
+            quest.objectives = quest.objectives.filter(o => !doomed.has(o));
             for (const text of lines(addObjectives)) {
                 if (quest.objectives.length >= MAX_OBJECTIVES) throw new Error(`At most ${MAX_OBJECTIVES} objectives.`);
                 quest.objectives.push({ id: generateId('o'), text, done: false });

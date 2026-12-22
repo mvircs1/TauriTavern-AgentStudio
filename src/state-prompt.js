@@ -10,6 +10,7 @@ const IN_CHAT = 1;
 const SYSTEM_ROLE = 0;
 const DEPTH = 1;
 const MAX_QUESTS_IN_PROMPT = 4;
+const MAX_ALLIES_IN_PROMPT = 4;
 
 export class StatePrompt {
     /**
@@ -39,6 +40,7 @@ export class StatePrompt {
 
         const describe = sheet => {
             const bits = [];
+            if (sheet.down) bits.push('CAÍDO');
             if (sheet.resources) bits.push(sheet.resources);
             if (sheet.defense) bits.push(sheet.defense);
             if (sheet.conditions) bits.push(`condições: ${sheet.conditions}`);
@@ -48,6 +50,12 @@ export class StatePrompt {
         };
         const player = sheets.find(sheet => sheet.kind === 'player');
         if (player && settings.statePlayer !== false) lines.push(describe(player));
+
+        // Aliados andam com o jogador: a Vida deles importa mesmo fora de combate.
+        const fighting = new Set((campaign.combat?.order ?? []).map(entry => entry.sheetId));
+        for (const ally of sheets.filter(sheet => sheet.role === 'ally' && !fighting.has(sheet.id)).slice(0, MAX_ALLIES_IN_PROMPT)) {
+            lines.push(`Aliado ${describe(ally)}`);
+        }
 
         if (campaign.combat) {
             const { combat } = campaign;
