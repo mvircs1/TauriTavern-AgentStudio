@@ -3,7 +3,12 @@
 //
 // Os schemas usam só type/description/properties/required/items/enum (de strings), para funcionar
 // com qualquer provedor (alguns, como o Gemini, recusam "default", "minimum", tipos em array etc.).
+//
+// Eles também são rasos de propósito: quanto mais objetos aninhados, mais a IA monta JSON quebrado, e
+// aí o provedor derruba a run inteira. Listas viram texto curto (arg-text.js). O formato completo
+// continua aceito: fica em "accepts", que só serve para converter os tipos.
 
+import { readConnections, readLoreRefs, readNumbers, readPairs, readParticipant, readPower, readResources, readSkills } from './arg-text.js';
 import { parseThreat } from './creature.js';
 import { parsePowerNumber } from './power.js';
 import { deepNormalizeStrings, EXTENSION_ID, errorMessage, foldText, LOG_PREFIX } from './util.js';
@@ -18,6 +23,17 @@ export const TOOL_GROUPS = Object.freeze({
     system: 'systemTools',
     map: 'mapTools',
     campaign: 'campaignTools',
+});
+
+const EXAMPLES = Object.freeze({
+    attributes: '"Força 14, Destreza 12"',
+    skills: '"Luta: Veterano, Furtividade: Treinado +2, Percepção: +1"',
+    resources: '"Vida 30, Mana 10"',
+    stats: '"Defesa +2"',
+    fields: '"Alcance: 9 m; Duração: 1 cena"',
+    residents: '"Mira: taverneira; Bento: guarda da porta"',
+    connections: '"Rua do Mercado: porta da frente; Porão: alçapão (locked)"',
+    otherFields: '"sticky: 3; cooldown: 5"',
 });
 
 const PLACE_PARAM = { type: 'string', description: 'Place name or path like "Solenne/Taverna do Corvo".' };
@@ -43,6 +59,20 @@ const LORE_REFS = {
             uid: { type: 'integer', description: 'Entry uid.' },
         },
         required: ['book', 'uid'],
+    },
+};
+
+const CONNECTION_LIST = {
+    type: 'array',
+    items: {
+        type: 'object',
+        properties: {
+            place: { type: 'string' },
+            description: { type: 'string' },
+            two_way: { type: 'boolean' },
+            locked: { type: 'boolean' },
+            hidden: { type: 'boolean' },
+        },
     },
 };
 
@@ -110,7 +140,7 @@ const POWER_VALUES = {
     },
 };
 const POWER_PROPERTIES = {
-    power: POWER_VALUES,
+    power: { type: 'string', description: 'How strong they really are, in the user\'s power system (system_info "power_system"): "9000", or one number per value like "Ninjutsu 4, Taijutsu 3.5". Omit if the user has no power system. Keep it coherent with the others in the game state.' },
     power_form: { type: 'string', description: 'Current form or transformation, e.g. "Super Saiyajin". "base" ends it.' },
     power_multiplier: { type: 'number', description: 'What that form multiplies the total power by, e.g. 50.' },
 };
@@ -142,6 +172,14 @@ const ABILITY_LIST = {
 };
 
 const ROLE_PARAM = { type: 'string', enum: ['npc', 'ally', 'enemy', 'monster', 'boss'], description: 'Role in the story. "ally" = companion of the player (its Vida goes into the game state); enemy/monster/boss are hostile.' };
+/** Listas completas que as ferramentas de ficha continuam aceitando no lugar do texto curto. */
+const SHEET_ACCEPTS = {
+    power: POWER_VALUES,
+    attributes: ATTRIBUTE_VALUES,
+    skills: SKILL_VALUES,
+    resources: RESOURCE_VALUES,
+    stats: STAT_VALUES,
+};
 const THREAT_PARAM = { type: 'string', enum: ['weak', 'common', 'strong', 'elite', 'boss'], description: 'Power level. Fills attributes, Vida, Defesa and a basic attack balanced for the user\'s system, so you do not have to invent numbers. Values you also pass win over it.' };
 /** Quem é o NPC: vale para criar e editar fichas. */
 const PROFILE_PROPERTIES = {
@@ -206,14 +244,15 @@ function fixPower(input) {
         input.threat = input.power;
         delete input.power;
     }
-    let { power } = input;
-    if (power === undefined || power === null) return;
-    if (typeof power === 'string' && /^\s*[[{]/.test(power)) {
-        try { power = JSON.parse(power); } catch { return; }
+    const power = readPower(input.power);
+    if (power === undefined || power === null) {
+        delete input.power;
+        return;
     }
-    if (typeof power !== 'object') power = [{ value: power }];
-    else if (!Array.isArray(power)) power = 'value' in power ? [power] : Object.entries(power).map(([name, value]) => ({ name, value }));
-    input.power = power.map(item => (item && typeof item === 'object' ? { ...item, value: parsePowerNumber(item.value) ?? item.value } : { value: parsePowerNumber(item) ?? item }));
+    let list = power;
+    if (typeof list !== 'object') list = [{ value: list }];
+    else if (!Array.isArray(list)) list = 'value' in list ? [list] : Object.entries(list).map(([name, value]) => ({ name, value }));
+    input.power = list.map(item => (item && typeof item === 'object' ? { ...item, value: parsePowerNumber(item.value) ?? item.value } : { value: parsePowerNumber(item) ?? item }));
 }
 
 function profileInput(args) {
@@ -233,6 +272,18 @@ function abilityInput(args) {
         fields: args.fields,
     };
 }
+
+/** Só alguns campos de um conjunto (o resto continua aceito, mas não ocupa o schema). */
+const pick = (properties, names) => Object.fromEntries(names.map(name => [name, properties[name]]));
+
+const ATTRIBUTES_TEXT = { type: 'string', description: `Attribute scores to set, e.g. ${EXAMPLES.attributes}. 10 is average (modifier +0).` };
+const SKILLS_TEXT = { type: 'string', description: `Skill training level and/or extra bonus, e.g. ${EXAMPLES.skills}. "none" removes the training. Levels are in system_info.` };
+const RESOURCES_TEXT = { type: 'string', description: `Resource maximums to set, e.g. ${EXAMPLES.resources}. "Vida 12/30" also sets the current value.` };
+const STATS_TEXT = { type: 'string', description: `Stat bonuses to set, e.g. ${EXAMPLES.stats}.` };
+const LORE_LINK_TEXT = { type: 'string', description: 'Lorebook entry of this character, as "Lorebook name #uid". A linked sheet persists outside this chat and appears in every chat where that lorebook is active.' };
+const LORE_REFS_TEXT = { type: 'string', description: 'Lorebook entries about this place, as "Lorebook name #3; Lorebook name #7". They activate only while the player is here.' };
+const RESIDENTS_TEXT = { type: 'string', description: `NPCs without a sheet who live/work here, e.g. ${EXAMPLES.residents}.` };
+const ABILITY_FIELDS_TEXT = { type: 'string', description: `The user's extra fields (system_info section "abilities"), e.g. ${EXAMPLES.fields}.` };
 
 const LORE_LINK = {
     type: 'object',
@@ -276,6 +327,15 @@ const ENTRY_FIELDS_SCHEMA = {
         delay: { type: 'integer', description: 'Cannot trigger until the chat has at least N messages. Omit (or null) for none.' },
         outletName: { type: 'string', description: 'Outlet name, used with position 7.' },
         ignoreBudget: { type: 'boolean', description: 'Insert even if the World Info token budget is exhausted.' },
+    },
+};
+
+/** Campos do dia a dia, direto no nível de cima da ferramenta. Os raros vão em "other_fields". */
+const ENTRY_COMMON_FIELDS = {
+    ...pick(ENTRY_FIELDS_SCHEMA.properties, ['comment', 'content', 'key', 'keysecondary', 'constant', 'disable', 'position', 'depth', 'role', 'order', 'probability']),
+    other_fields: {
+        type: 'string',
+        description: `Rare SillyTavern entry fields, e.g. ${EXAMPLES.otherFields}. Names: selectiveLogic, sticky, cooldown, delay, group, groupWeight, groupOverride, scanDepth, caseSensitive, matchWholeWords, excludeRecursion, preventRecursion, delayUntilRecursion, outletName, ignoreBudget.`,
     },
 };
 
@@ -500,33 +560,62 @@ const ENTRY_FIELD_NAMES = new Set([
     'keys', 'keywords', 'title', 'secondary_keys', 'enabled',
 ]);
 
+/** Junta em "entry"/"changes" os campos de lorebook mandados no nível de cima. */
+function gatherEntryFields(input, target) {
+    let given = input[target];
+    if (typeof given === 'string') {
+        try { given = JSON.parse(given); } catch { return; }
+    }
+    const extra = Object.fromEntries((readPairs(input.other_fields, 'value', EXAMPLES.otherFields) ?? []).map(({ name, value }) => [name, value]));
+    const flat = Object.fromEntries(Object.entries(input).filter(([key, value]) => ENTRY_FIELD_NAMES.has(key) && value !== undefined));
+    const fields = { ...extra, ...flat, ...given };
+    if (Object.keys(fields).length) input[target] = fields;
+}
+
+/** Troca, no próprio objeto, os textos curtos pelas listas que os serviços usam. */
+function readTexts(input, readers) {
+    for (const [key, read] of Object.entries(readers)) {
+        if (input[key] !== undefined) input[key] = read(input[key]);
+    }
+}
+
+const readAbilityFields = value => readPairs(value, 'value', EXAMPLES.fields);
+const readResidents = value => readPairs(value, 'description', EXAMPLES.residents);
+
+function fixSheet(input) {
+    fixPower(input);
+    readTexts(input, {
+        attributes: value => readNumbers(value, 'score', EXAMPLES.attributes),
+        skills: value => readSkills(value, EXAMPLES.skills),
+        resources: value => readResources(value, EXAMPLES.resources),
+        stats: value => readNumbers(value, 'bonus', EXAMPLES.stats),
+        link_lorebook: value => (typeof value === 'string' ? readLoreRefs(value)?.[0] : value),
+        abilities: value => (Array.isArray(value) ? value.map(item => (typeof item?.fields === 'string' ? { ...item, fields: readAbilityFields(item.fields) } : item)) : value),
+    });
+}
+
 /** Ajustes específicos depois dos aliases. */
 const ARG_FIXES = {
-    sheet_create: fixPower,
-    sheet_update: fixPower,
+    sheet_create: fixSheet,
+    sheet_update: fixSheet,
+    map_create: input => readTexts(input, {
+        residents: readResidents,
+        connect_to: value => readConnections(value, EXAMPLES.connections),
+        lorebook_entries: value => readLoreRefs(value),
+    }),
+    map_update: input => readTexts(input, {
+        add_residents: readResidents,
+        link_lorebook: value => readLoreRefs(value),
+        unlink_lorebook: value => readLoreRefs(value),
+    }),
     studio_write: input => {
         const mode = foldText(input.mode ?? '');
         if (['add', 'acrescentar', 'anexar', 'adicionar', 'append_to_end', 'a'].includes(mode)) input.mode = 'append';
         else if (mode && mode !== 'append') input.mode = 'replace';
     },
-    lorebook_create_entry: input => {
-        // Campos da entrada mandados soltos no nível de cima.
-        if (input.entry === undefined) {
-            const entry = {};
-            for (const [key, value] of Object.entries(input)) {
-                if (ENTRY_FIELD_NAMES.has(key)) entry[key] = value;
-            }
-            if (Object.keys(entry).length) input.entry = entry;
-        }
-    },
+    lorebook_create_entry: input => gatherEntryFields(input, 'entry'),
     lorebook_update_entry: input => {
-        if (input.changes === undefined) {
-            const changes = {};
-            for (const [key, value] of Object.entries(input)) {
-                if (ENTRY_FIELD_NAMES.has(key)) changes[key] = value;
-            }
-            if (Object.keys(changes).length) input.changes = changes;
-        }
+        gatherEntryFields(input, 'changes');
         if (input.content_edit === undefined && (input.old_string !== undefined || input.old_text !== undefined)) {
             input.content_edit = { old_string: input.old_string ?? input.old_text, new_string: input.new_string ?? input.new_text ?? '' };
         }
@@ -541,6 +630,7 @@ const ARG_FIXES = {
         }
     },
     sheet_ability: input => {
+        readTexts(input, { fields: readAbilityFields });
         const action = foldText(input.action ?? '');
         if (['create', 'new', 'adicionar', 'criar', 'learn'].includes(action)) input.action = 'add';
         else if (['edit', 'change', 'modify', 'editar', 'alterar', 'set'].includes(action)) input.action = 'update';
@@ -599,6 +689,7 @@ const ARG_FIXES = {
         if (typeof input.participants === 'string' && !input.participants.trim().startsWith('[')) {
             input.participants = input.participants.split(/[,;\n]/).map(item => item.trim()).filter(Boolean);
         }
+        if (Array.isArray(input.participants)) input.participants = input.participants.map(readParticipant);
     },
     bestiary: input => {
         const action = foldText(input.action ?? '');
@@ -717,7 +808,7 @@ export function prepareArgs(definition, args) {
         }
     }
     ARG_FIXES[definition.name]?.(input);
-    for (const [key, schema] of Object.entries(definition.inputSchema.properties ?? {})) {
+    for (const [key, schema] of Object.entries({ ...definition.inputSchema.properties, ...definition.accepts })) {
         if (input[key] !== undefined) input[key] = coerceValue(schema, input[key]);
     }
     return input;
@@ -913,34 +1004,32 @@ export function buildToolDefinitions({ fs, lore, system, map, campaign, bestiary
                 type: 'object',
                 properties: {
                     book: { type: 'string', description: 'Lorebook name.' },
-                    entry: { ...ENTRY_FIELDS_SCHEMA, description: 'Fields of the new entry ("content" is required).' },
+                    ...ENTRY_COMMON_FIELDS,
                 },
-                required: ['book', 'entry'],
+                required: ['book', 'content'],
             },
+            accepts: { entry: ENTRY_FIELDS_SCHEMA },
             run: (args, context) => lore.createEntry({ book: args.book, fields: args.entry, runId: context.runId }),
             summarize: (args, result) => `Criou a entrada #${result.uid} "${result.title}" em "${result.book}"`,
         },
         {
             name: 'lorebook_update_entry',
             group: TOOL_GROUPS.loreWrite,
-            description: 'Change fields of an existing lorebook entry; only the fields you pass are changed. For a targeted change inside long content, use content_edit (exact old_string → new_string) instead of rewriting "content". A backup of the lorebook is saved automatically first.',
+            description: 'Change fields of an existing lorebook entry; only the fields you pass are changed. For a targeted change inside long content, pass old_string and new_string (exact text) instead of rewriting "content". A backup of the lorebook is saved automatically first.',
             inputSchema: {
                 type: 'object',
                 properties: {
                     book: { type: 'string', description: 'Lorebook name.' },
                     uid: { type: 'integer', description: 'Entry uid (from lorebook_read or lorebook_search).' },
-                    changes: { ...ENTRY_FIELDS_SCHEMA, description: 'Fields to change.' },
-                    content_edit: {
-                        type: 'object',
-                        description: 'Optional exact replacement inside the entry content.',
-                        properties: {
-                            old_string: { type: 'string', description: 'Exact text to find (must be unique in the content).' },
-                            new_string: { type: 'string', description: 'Replacement text.' },
-                        },
-                        required: ['old_string', 'new_string'],
-                    },
+                    old_string: { type: 'string', description: 'Exact text to find in the entry content (must be unique).' },
+                    new_string: { type: 'string', description: 'Text that replaces old_string.' },
+                    ...ENTRY_COMMON_FIELDS,
                 },
                 required: ['book', 'uid'],
+            },
+            accepts: {
+                changes: ENTRY_FIELDS_SCHEMA,
+                content_edit: { type: 'object', properties: { old_string: { type: 'string' }, new_string: { type: 'string' } } },
             },
             run: (args, context) => lore.updateEntry({ book: args.book, uid: args.uid, changes: args.changes, contentEdit: args.content_edit, runId: context.runId }),
             summarize: (args, result) => `Editou a entrada #${result.uid} "${result.title}" em "${result.book}" (${result.updated_fields.join(', ')})`,
@@ -1025,16 +1114,25 @@ export function buildToolDefinitions({ fs, lore, system, map, campaign, bestiary
                     attitude: { type: 'string', description: 'How they feel about the player: hostil, desconfiado, neutro, amigável, aliado (or a short text).' },
                     money: { type: 'integer', description: 'Money they carry.' },
                     notes: { type: 'string', description: 'Short notes (equipment, conditions, traits).' },
-                    attributes: ATTRIBUTE_VALUES,
-                    skills: SKILL_VALUES,
-                    resources: RESOURCE_VALUES,
-                    stats: STAT_VALUES,
-                    abilities: ABILITY_LIST,
-                    items: ITEM_LIST,
-                    link_lorebook: LORE_LINK,
+                    attributes: ATTRIBUTES_TEXT,
+                    skills: SKILLS_TEXT,
+                    resources: RESOURCES_TEXT,
+                    stats: STATS_TEXT,
+                    abilities: {
+                        type: 'array',
+                        description: 'At most 3 signature abilities. Add others later with sheet_ability.',
+                        items: { type: 'object', properties: pick(ABILITY_PROPERTIES, ['name', 'description', 'cost', 'check', 'effect', 'effect_mode']), required: ['name'] },
+                    },
+                    items: {
+                        type: 'array',
+                        description: 'Main items carried. Add others, or more details, later with sheet_item.',
+                        items: { type: 'object', properties: pick(ITEM_PROPERTIES, ['name', 'description', 'quantity', 'slot', 'attack', 'damage', 'effect']), required: ['name'] },
+                    },
+                    link_lorebook: LORE_LINK_TEXT,
                 },
                 required: ['name'],
             },
+            accepts: { ...SHEET_ACCEPTS, abilities: ABILITY_LIST, items: ITEM_LIST, link_lorebook: LORE_LINK },
             run: (args, context) => system.createSheet({
                 name: args.name,
                 role: args.role,
@@ -1073,14 +1171,15 @@ export function buildToolDefinitions({ fs, lore, system, map, campaign, bestiary
                     ...PROFILE_PROPERTIES,
                     notes: { type: 'string', description: 'New notes (replaces the old ones).' },
                     attitude: { type: 'string', description: 'How this NPC feels about the player now: hostil, desconfiado, neutro, amigável, aliado (or a short free text). Update it when the relationship changes.' },
-                    attributes: ATTRIBUTE_VALUES,
-                    skills: SKILL_VALUES,
-                    stats: STAT_VALUES,
-                    resources: RESOURCE_VALUES,
-                    link_lorebook: LORE_LINK,
+                    attributes: ATTRIBUTES_TEXT,
+                    skills: SKILLS_TEXT,
+                    stats: STATS_TEXT,
+                    resources: RESOURCES_TEXT,
+                    link_lorebook: LORE_LINK_TEXT,
                     unlink_lorebook: { type: 'boolean', description: 'Move a lorebook-linked sheet back into this chat only.' },
                 },
             },
+            accepts: { ...SHEET_ACCEPTS, link_lorebook: LORE_LINK },
             run: (args, context) => system.updateSheet(args.sheet, {
                 name: args.name,
                 notes: args.notes,
@@ -1128,8 +1227,10 @@ export function buildToolDefinitions({ fs, lore, system, map, campaign, bestiary
                     ability: { type: 'string', description: 'Current name of the ability to update/remove.' },
                     ...ABILITY_PROPERTIES,
                     name: { type: 'string', description: 'Name of the new ability (add) or new name (update).' },
+                    fields: ABILITY_FIELDS_TEXT,
                 },
             },
+            accepts: { fields: ABILITY_PROPERTIES.fields },
             run: (args, context) => system.editAbility(args.sheet, {
                 action: args.action ?? 'add',
                 ability: args.ability,
@@ -1338,28 +1439,15 @@ export function buildToolDefinitions({ fs, lore, system, map, campaign, bestiary
                     summary: { type: 'string', description: '1-2 sentences of what is noticed there (goes into the prompt while the player is there).' },
                     details: { type: 'string', description: 'More detail for the narrator (looked up with map_look).' },
                     secret: { type: 'string', description: 'Hidden fact only the narrator knows.' },
-                    residents: RESIDENT_LIST,
-                    connect_to: {
-                        type: 'array',
-                        description: 'Connections to existing places.',
-                        items: {
-                            type: 'object',
-                            properties: {
-                                place: { type: 'string', description: 'Existing place name.' },
-                                description: { type: 'string', description: 'Door, road (1 day east), stairs...' },
-                                two_way: { type: 'boolean', description: 'Default true.' },
-                                locked: { type: 'boolean', description: 'Locked/blocked for now.' },
-                                hidden: { type: 'boolean', description: 'Secret passage (not shown to the player).' },
-                            },
-                            required: ['place'],
-                        },
-                    },
-                    lorebook_entries: LORE_REFS,
+                    residents: RESIDENTS_TEXT,
+                    connect_to: { type: 'string', description: `Existing places it connects to and how, e.g. ${EXAMPLES.connections}. Marks: (locked), (hidden) = secret passage, (one way).` },
+                    lorebook_entries: LORE_REFS_TEXT,
                     known: { type: 'boolean', description: 'Whether the player knows this place exists (default true).' },
                     move_player_here: { type: 'boolean', description: 'Also move the player here now.' },
                 },
                 required: ['name'],
             },
+            accepts: { residents: RESIDENT_LIST, connect_to: CONNECTION_LIST, lorebook_entries: LORE_REFS },
             run: (args, context) => map.create({
                 name: args.name,
                 level: args.level,
@@ -1391,13 +1479,14 @@ export function buildToolDefinitions({ fs, lore, system, map, campaign, bestiary
                     details: { type: 'string', description: 'New details (replaces).' },
                     secret: { type: 'string', description: 'New secret (replaces).' },
                     parent: { ...PLACE_PARAM, description: 'Move it inside another place ("none" for no parent).' },
-                    add_residents: RESIDENT_LIST,
+                    add_residents: RESIDENTS_TEXT,
                     remove_residents: { type: 'array', items: { type: 'string', description: 'Resident name.' }, description: 'Residents to remove.' },
-                    link_lorebook: LORE_REFS,
-                    unlink_lorebook: LORE_REFS,
+                    link_lorebook: LORE_REFS_TEXT,
+                    unlink_lorebook: { type: 'string', description: 'Lorebook entries to unlink, same format.' },
                     known: { type: 'boolean', description: 'Whether the player knows this place.' },
                 },
             },
+            accepts: { add_residents: RESIDENT_LIST, link_lorebook: LORE_REFS, unlink_lorebook: LORE_REFS },
             run: (args, context) => map.update({
                 place: args.place,
                 name: args.name,
@@ -1556,25 +1645,19 @@ export function buildToolDefinitions({ fs, lore, system, map, campaign, bestiary
         {
             name: 'combat',
             group: TOOL_GROUPS.campaign,
-            description: 'Combat tracker for this chat. NPCs at 0 Vida are skipped. "start" with the participants (sheet names roll initiative automatically; creatures without a sheet can be given {"name": "Lobo 2", "initiative": 12} or roll 1d20) and returns the turn order. Then narrate ONE turn at a time and call "next" when a creature has acted: on each new round, conditions with a duration lose a round. "add"/"remove" participants (reinforcements, fled, died), "end" when the fight is over, "status" to see whose turn it is. The current round, order and whose turn it is also appear in the game state in the prompt.',
+            description: 'Combat tracker for this chat. NPCs at 0 Vida are skipped. "start" with the participants (sheet names roll initiative automatically; creatures without a sheet roll 1d20, or take a fixed value written as "Lobo 2: 12") and returns the turn order. Then narrate ONE turn at a time and call "next" when a creature has acted: on each new round, conditions with a duration lose a round. "add"/"remove" participants (reinforcements, fled, died), "end" when the fight is over, "status" to see whose turn it is. The current round, order and whose turn it is also appear in the game state in the prompt.',
             inputSchema: {
                 type: 'object',
                 properties: {
                     action: { type: 'string', enum: ['start', 'next', 'add', 'remove', 'end', 'status'], description: 'Default "status".' },
                     participants: {
                         type: 'array',
-                        description: 'For start/add/remove: names (strings) or objects.',
-                        items: {
-                            type: 'object',
-                            properties: {
-                                name: { type: 'string', description: 'Sheet name or creature name.' },
-                                initiative: { type: 'integer', description: 'Fixed initiative (optional; sheets roll it).' },
-                            },
-                            required: ['name'],
-                        },
+                        description: 'For start/add/remove: sheet or creature names, e.g. ["Aria", "Goblin 1", "Lobo: 12"] (the number is a fixed initiative, optional).',
+                        items: { type: 'string', description: 'Name.' },
                     },
                 },
             },
+            accepts: { participants: { type: 'array', items: { type: 'object', properties: { name: { type: 'string' }, initiative: { type: 'integer' } } } } },
             run: (args, context) => campaign.combat({ action: args.action ?? 'status', participants: args.participants, runId: context.runId }),
             summarize: (args, result) => (result.active
                 ? `Combate: rodada ${result.round}, vez de ${result.turn_of}`
@@ -1767,7 +1850,7 @@ export class AgentToolBridge {
             const message = errorMessage(error);
             this.activity.add({ tool: definition.name, ok: false, error: message, runId: callContext.runId });
             // Mostra ao modelo quais argumentos chegaram, para ele conseguir se corrigir.
-            const received = Object.keys(input).join(', ') || 'none';
+            const received = Object.keys(Object.keys(input).length ? input : args ?? {}).join(', ') || 'none';
             throw new Error(`${message} (arguments received: ${received})`);
         }
     }

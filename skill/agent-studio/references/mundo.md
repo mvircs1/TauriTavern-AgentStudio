@@ -33,14 +33,14 @@ O mapa pode começar vazio. **Crie os lugares conforme a história chega neles**
 ```json
 { "name": "Taverna do Corvo", "level": "local", "parent": "Solenne", "type": "taverna",
   "summary": "Barulhenta, cheira a cerveja e fumaça.", "secret": "O dono esconde um mapa no porão.",
-  "residents": [{ "name": "Mira", "description": "taverneira" }],
-  "connect_to": [{ "place": "Rua do Mercado", "description": "porta da frente" }],
+  "residents": "Mira: taverneira; Bento: guarda da porta",
+  "connect_to": "Rua do Mercado: porta da frente; Porão: alçapão (locked)",
   "move_player_here": true }
 ```
 
 3. **`map_move {"to": "Nome"}` toda vez que o jogador mudar de lugar na história.** Sem isso o prompt mostra o lugar errado. Para um NPC: `{"who": "Voss", "to": "Porão"}`; `"to": "none"` tira um NPC do mapa.
 4. `map_connect {"from": "A", "to": "B", "description": "estrada (2 dias ao norte)"}` liga lugares. Use `"locked": true` para portas trancadas, `"hidden": true` para passagens secretas (ficam fora do prompt até serem descobertas; depois mude para `false`), `"two_way": false` para mão única e `"remove": true` para desfazer.
-5. `map_update` muda um lugar: textos, `parent`, `add_residents` / `remove_residents`, `link_lorebook` / `unlink_lorebook` (`[{"book": "…", "uid": 3}]`) e `known` (o jogador conhece ou não).
+5. `map_update` muda um lugar: textos, `parent`, `add_residents` / `remove_residents`, `link_lorebook` / `unlink_lorebook` (`"Nome do lorebook #3"`) e `known` (o jogador conhece ou não).
 6. `map_search {"query": "ferreiro"}` acha lugares por nome, tipo, texto ou morador. `map_delete` apaga um lugar destruído (com coisas dentro, `"recursive": true`).
 
 - **Moradores sem ficha** (`residents`) são figurantes do lugar: taverneira, guarda, mendigo. Personagens importantes ganham ficha (`sheet_create`) e se movem com `map_move {"who": …}`.

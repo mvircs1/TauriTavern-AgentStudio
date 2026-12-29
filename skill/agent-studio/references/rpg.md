@@ -63,7 +63,7 @@ Envenenado, Atordoado, Caído, Abençoado, Escondido... Use `sheet_condition`. C
 
 ### Combate
 
-1. `combat {"action": "start", "participants": ["Aria", "Goblin", {"name": "Lobo", "initiative": 12}]}`. Fichas rolam a iniciativa sozinhas.
+1. `combat {"action": "start", "participants": ["Aria", "Goblin", "Lobo: 12"]}`. Fichas rolam a iniciativa sozinhas; o número depois de `:` é uma iniciativa fixa.
 2. Narre **um turno por vez**, na ordem. Depois que uma criatura agir, `combat {"action": "next"}`.
 3. **Ataque**: `system_roll` contra a Defesa do alvo, ou `ability_use` para habilidades:
 
@@ -95,7 +95,7 @@ Envenenado, Atordoado, Caído, Abençoado, Escondido... Use `sheet_condition`. C
   "goal": "Receber o pagamento e ir embora.",
   "secret": "Foi contratado pelo próprio prefeito.",
   "attitude": "hostil", "money": 40,
-  "items": [{ "name": "Espada longa", "kind": "weapon", "attack": "Força", "damage": "1d8+FOR", "slot": "Mão principal" }] }
+  "items": [{ "name": "Espada longa", "attack": "Força", "damage": "1d8+FOR", "slot": "Mão principal" }] }
 ```
 
 - `role`: `npc` (neutro), `ally` (companheiro: a Vida dele vai no estado do jogo e ele descansa com o grupo), `enemy`, `monster`, `boss`.
@@ -116,7 +116,7 @@ Use `save` para uma criatura marcante que valha a pena reaparecer em outras hist
 
 **Saque e trocas**: `sheet_item {"action": "transfer", "sheet": "Capitão Voss", "to": "Aria", "item": "all"}` passa todos os itens e o dinheiro de um caído. Com o nome de um item (e `quantity`), passa só ele: serve para presentes e vendas.
 
-- **Personagem recorrente com entrada em lorebook**: vincule a ficha (`link_lorebook: {"book": "…", "uid": 3}` no `sheet_create` ou `sheet_update`; ache o uid com `lorebook_search`).
+- **Personagem recorrente com entrada em lorebook**: vincule a ficha (`"link_lorebook": "Nome do lorebook #3"` no `sheet_create` ou `sheet_update`; ache o uid com `lorebook_search`).
 - **Inimigos descartáveis**: deixe a ficha no chat. Apague com `sheet_delete` depois do saque, quando não forem mais necessários.
 
 ### Nível de poder (opcional)
@@ -129,7 +129,8 @@ Alguns usuários ligam um **sistema de poder**: um número (PDL), um gráfico (v
 - Mude quando alguém treinar, evoluir, se ferir gravemente ou for selado. Números sem ponto de milhar.
 
 ```json
-{ "sheet": "Vegeta", "power": [{ "name": "Poder de Luta", "value": 18000 }] }
+{ "sheet": "Vegeta", "power": "18000" }
+{ "sheet": "Mira", "power": "Ninjutsu 4, Taijutsu 3.5" }
 { "sheet": "Aria", "power_form": "Kaioken", "power_multiplier": 3 }
 { "sheet": "Aria", "power_form": "base" }
 ```
@@ -144,7 +145,7 @@ Cada habilidade tem custo (`cost` + `cost_resource`), um `check` para acertar (s
 { "sheet": "Aria", "action": "add", "name": "Flecha Arcana",
   "description": "Dispara uma flecha de energia que nunca erra o caminho.",
   "cost": 2, "cost_resource": "Mana", "check": "Destreza", "effect": "1d8+DES", "effect_mode": "damage",
-  "fields": [{ "name": "Alcance", "value": "30 m" }] }
+  "fields": "Alcance: 30 m; Duração: 1 cena" }
 ```
 
 Para editar, use `"action": "update"` com o nome atual em `"ability"`. Para tirar, use `"action": "remove"`.
@@ -163,10 +164,10 @@ Usar (`ability_use`): paga o custo, rola contra a Defesa do alvo, rola o efeito 
 Mudar valores de uma ficha existente:
 
 ```json
-{ "sheet": "Capitão Voss", "attributes": [{ "name": "Destreza", "score": 12 }], "skills": [{ "name": "Atletismo", "training": "Treinado", "bonus": 1 }] }
+{ "sheet": "Capitão Voss", "attributes": "Destreza 12, Força 14", "skills": "Atletismo: Treinado +1, Luta: Veterano", "resources": "Vida 30", "stats": "Defesa +2" }
 ```
 
-Use `"training": "none"` para tirar o treinamento de uma perícia.
+`"skills": "Atletismo: none"` tira o treinamento. `"resources": "Vida 12/30"` muda também o valor atual.
 
 ### Itens e equipamento
 

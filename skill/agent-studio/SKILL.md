@@ -1,7 +1,7 @@
 ---
 name: agent-studio
 description: Guia das ferramentas do Agent Studio. Cobre o estúdio de arquivos persistente (studio_*), os lorebooks/World Info (lorebook_*) e o sistema de RPG com fichas de jogador, NPCs e monstros, bestiário, nível de poder, Vida/Mana, Defesa, perícias com treinamento, habilidades, itens/equipamento e testes de dados, dinheiro, descanso, condições (system_*, sheet_*, bestiary, ability_use, roll_dice), combate, missões e tempo (combat, quest, game_time), e o mapa do mundo em três níveis com a posição do jogador (map_*). Leia no começo de qualquer run em que o usuário fale de lore, notas, organizar informações, lorebook, ficha, atributos, perícias, habilidades, magias, itens, equipamento, dano, cura, combate, iniciativa, NPC, monstro, inimigo, condição, dinheiro, compra, descanso, missão, tempo, teste de dado, lugares, viagem ou mapa.
-version: 0.12.0
+version: 0.12.1
 author: mvircs1
 tags: [agent-studio, rpg, lorebook, world-info, map]
 ---
@@ -15,6 +15,15 @@ Você tem ferramentas extras deste plugin. Elas estão na sua lista de ferrament
 Se uma ferramenta desta lista não aparecer para você, diga isso ao usuário. Ele precisa ativar o Profile **Agent Studio Writer** (segurar o botão Agent → *Active Profile*) ou liberar as ferramentas no Profile atual, em Extensões → Agent Studio.
 
 Depois de usar as ferramentas, escreva a resposta da história normalmente no seu arquivo de saída e faça o commit, como sempre. As ferramentas não substituem a resposta.
+
+## Chamadas que não quebram
+
+Uma chamada com JSON inválido derruba a run inteira e a resposta se perde. Para evitar:
+
+- **Passe só os parâmetros que precisa** e deixe os outros de fora, sem mandar vazios.
+- **Listas vão em texto curto**, não em objetos: `"attributes": "Força 14, Destreza 12"`, `"residents": "Mira: taverneira; Bento: guarda"`, `"link_lorebook": "Nome do lorebook #3"`.
+- **Uma ficha por chamada**, com o essencial. Detalhes extras entram depois com `sheet_item` e `sheet_ability`.
+- **Escreva a história sozinha na chamada**: termine as ferramentas do jogo e só então grave o texto, sem outras chamadas junto. Texto muito longo: grave a primeira parte e acrescente o resto com `"mode": "append"`.
 
 ## Mapa rápido
 

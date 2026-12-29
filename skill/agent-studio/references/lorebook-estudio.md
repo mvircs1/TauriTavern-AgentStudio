@@ -11,20 +11,21 @@ Os lorebooks injetam entradas no prompt quando as palavras-chave aparecem no cha
 **Criar uma entrada**: sempre defina `content`, `comment` (o título) e `key` (palavras que ativam a entrada).
 
 ```json
-{ "book": "Lyra Lore",
-  "entry": { "comment": "Solenne", "key": ["Solenne", "capital"], "content": "Solenne é a capital flutuante de Aetheria..." } }
+{ "book": "Lyra Lore", "comment": "Solenne", "key": ["Solenne", "capital"],
+  "content": "Solenne é a capital flutuante de Aetheria..." }
 ```
 
 - Use `"constant": true` só para o que precisa estar sempre ativo, porque ocupa contexto o tempo todo.
 - Posições (`position`): 0 antes da definição do personagem (padrão), 1 depois dela, 4 dentro do chat na profundidade `depth`.
+- Campos raros vão juntos em `other_fields`: `"sticky: 3; cooldown: 5; group: cidades"`.
 
-**Editar uma entrada**: mude só o necessário. Para um trecho dentro de um conteúdo longo, use `content_edit`.
+**Editar uma entrada**: mude só o necessário. Para um trecho dentro de um conteúdo longo, use `old_string` e `new_string`.
 
 ```json
-{ "book": "Lyra Lore", "uid": 3, "content_edit": { "old_string": "capital flutuante", "new_string": "capital flutuante e sagrada" } }
+{ "book": "Lyra Lore", "uid": 3, "old_string": "capital flutuante", "new_string": "capital flutuante e sagrada" }
 ```
 
-- **Apagar**: prefira desativar (`"changes": {"disable": true}`) quando a entrada puder voltar a ser útil.
+- **Apagar**: prefira desativar (`"disable": true`) quando a entrada puder voltar a ser útil.
 - **Mantenha o lorebook atualizado** quando a história estabelecer fatos novos e importantes: lugares, facções, relações, segredos revelados. Não crie entradas para detalhes passageiros.
 - Um lorebook criado com `lorebook_create_book` começa sem vínculo. Avise o usuário para vinculá-lo ao chat ou ao personagem.
 

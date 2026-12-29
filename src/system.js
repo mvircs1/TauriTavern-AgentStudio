@@ -1181,13 +1181,14 @@ export class SystemService {
             if (extra !== undefined && extra !== null && extra !== '') {
                 sheet.skills[skill.id] = toInt(extra, `${skill.name} bonus`, BONUS_RANGE);
             }
-            if (change.training !== undefined) {
+            const training = change.training ?? (change.loose ? this.trainingInName(change.name, skill, extra === undefined) : change.training);
+            if (training !== undefined) {
                 sheet.training = sheet.training ?? {};
-                const wanted = change.training === null ? '' : normalizeName(change.training);
+                const wanted = training === null ? '' : normalizeName(training);
                 if (!wanted || ['none', 'nenhum', 'destreinado', 'untrained', '0'].includes(wanted)) {
                     delete sheet.training[skill.id];
                 } else {
-                    sheet.training[skill.id] = this.requireItem(KINDS.trainingLevels, change.training).id;
+                    sheet.training[skill.id] = this.requireItem(KINDS.trainingLevels, training).id;
                 }
             }
         }
@@ -1206,6 +1207,13 @@ export class SystemService {
             value.current = Math.min(value.current, value.max);
             sheet.resources[resource.id] = value;
         }
+    }
+
+    /** "Luta Veterano", sem dois-pontos: o que sobra depois do nome da perícia é o nível de treino. */
+    trainingInName(text, skill, required) {
+        const rest = normalizeName(String(text).normalize('NFC')).replace(normalizeName(skill.name), '').trim();
+        if (!rest) return undefined;
+        return required || this.findItem(KINDS.trainingLevels, rest) ? rest : undefined;
     }
 
     // ---------- diário de alterações (desfazer ao regenerar) ----------

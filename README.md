@@ -366,6 +366,17 @@ As configurações da extensão têm interruptores para o estúdio, a leitura de
 
 Os lorebooks continuam sendo os arquivos normais do SillyTavern. O plugin só usa as funções oficiais de leitura e gravação.
 
+## Se o Agent parar com erro
+
+**"Partial response received, but the final tool call was malformed and was not executed"** (`agent.validation_error`): a IA montou uma chamada de ferramenta com JSON quebrado e o provedor do modelo a recusou. O TauriTavern não tenta de novo sozinho nesse caso. O que fazer:
+
+1. **Gere a resposta de novo.** O que o Agent tinha mudado naquela run é desfeito, então nada fica duplicado.
+2. **Confira o limite de tokens da resposta** no preset. Se for baixo, a chamada pode ser cortada no meio.
+3. **Desligue os grupos de ferramentas que você não usa** nas configurações da extensão. Menos ferramentas, menos chance de erro.
+4. **Teste sem streaming** (opção *Streaming* do Profile do Agent) ou com outro modelo, se continuar.
+
+Desde a 0.12.1 as ferramentas do plugin pedem textos curtos no lugar de listas aninhadas, para diminuir esse erro.
+
 ## Limitações conhecidas
 
 - Um lorebook criado pelo Agent não é vinculado automaticamente a chat nem a personagem. O vínculo é feito no painel de World Info.
@@ -381,7 +392,7 @@ Os lorebooks continuam sendo os arquivos normais do SillyTavern. O plugin só us
 
 ## Desenvolvimento
 
-- `node --test "dev/*.test.mjs"` roda os testes da lógica: estúdio, lorebooks, backups, registro das ferramentas, sistemas salvos, fichas, sistema de poder, NPCs e bestiário, condições, mapa, campanha, swipes e Skill. Eles usam simulações do SillyTavern e da API do TauriTavern 2.4.0.
+- `node --test "dev/*.test.mjs"` roda os testes da lógica: estúdio, lorebooks, backups, registro das ferramentas, sistemas salvos, fichas, sistema de poder, formatos dos argumentos, NPCs e bestiário, condições, mapa, campanha, swipes e Skill. Eles usam simulações do SillyTavern e da API do TauriTavern 2.4.0.
 - Ao mudar ferramentas, atualize o `skill/agent-studio/SKILL.md` e a `version` dele. O teste da Skill falha se alguma ferramenta não estiver citada lá.
 - `dev/harness.html` é uma página de teste da interface fora do app. Para usar, sirva a pasta do projeto (por exemplo `python -m http.server`) e abra `/dev/harness.html`.
 - `docs/` guarda as anotações da pesquisa sobre o TauriTavern e o modo Agent.
