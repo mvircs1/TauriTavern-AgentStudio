@@ -4,7 +4,7 @@
 // quebrado derruba a run inteira (o provedor recusa a chamada antes de ela chegar aqui). Por isso os
 // schemas pedem texto. As listas de objetos continuam aceitas: tudo que não é texto passa direto.
 
-import { parsePowerNumber } from './power.js';
+import { parsePowerNumber } from './power-number.js';
 import { foldText } from './util.js';
 
 const NOTHING = new Set(['', 'none', 'nenhum', 'nenhuma', 'null', 'n/a', '-', '[]', '{}']);
@@ -68,12 +68,17 @@ export function readSkills(value, example) {
     }));
 }
 
-/** "9000", "9 mil" ou "Ninjutsu 4, Taijutsu 3,5" → [{ name, value }]. O que não der para ler vai como veio. */
+/**
+ * "9000", "9 mil" ou "Ninjutsu 4, Taijutsu 3,5" → [{ name, value }]. "+500", "-10%" e "Ninjutsu +1" mudam o
+ * valor atual e seguem como texto. O que não der para ler vai como veio.
+ */
 export function readPower(value) {
     return readText(value, '"9000" or "Ninjutsu 4, Taijutsu 3.5"', text => {
         const whole = parsePowerNumber(text);
         if (whole !== null) return [{ value: whole }];
         return splitValues(text).map(item => {
+            const change = /^(.*?)\s*[:=]?\s*((?:[+-]|[x×](?=\s*\d))\s*\d[\d.,]*\s*(?:%|[a-zà-ú]*))$/i.exec(item);
+            if (change) return { ...(change[1] ? { name: change[1] } : {}), value: change[2] };
             const match = /^(.+?)\s*[:=]?\s*(\d[\d.,]*\s*[a-zà-ú]*)$/i.exec(item);
             const number = parsePowerNumber(match ? match[2] : item);
             return match && number !== null ? { name: match[1], value: number } : { value: number ?? item };

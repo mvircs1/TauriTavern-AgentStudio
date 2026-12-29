@@ -3,6 +3,8 @@
 import { sharePlayerRoll } from './chat-rolls.js';
 import { openCreatureForm, openGiveItem, roleOptions, threatOptions } from './creature-dialogs.js';
 import { DICE_PRESETS } from './dice.js';
+import { openFormEditor, openPowerGenerator, readChosenEffect } from './power-dialogs.js';
+import { formatEffect } from './power-number.js';
 import { powerTabHtml, readPowerForm, sheetPowerHtml } from './power-panel.js';
 import { exportSystem, importSystem, openNewSystem, openRest, openSystemGenerator } from './system-dialogs.js';
 import { abbreviation, ATTITUDES, formatModifier, ITEM_KINDS, itemLabel, KINDS } from './system.js';
@@ -283,19 +285,88 @@ export class SystemView {
 
     renderPower() {
         const scroll = this.body.querySelector('.agst-sys-scroll')?.scrollTop ?? 0;
-        this.body.innerHTML = powerTabHtml(this.data);
+        this.body.innerHTML = powerTabHtml(this.data, this.system.formNames());
         this.body.querySelector('.agst-sys-scroll').scrollTop = scroll;
     }
 
     /** Muda a configuração do poder a partir do que está na tela. */
     async changePowerForm(change = () => {}) {
-        const config = readPowerForm(this.body.querySelector('[data-role="power-config"]'));
+        const { power } = this.data.definition;
+        const screen = readPowerForm(this.body.querySelector('[data-role="power-config"]'));
+        // O que não está na tela (a lista de transformações, por exemplo) continua como está.
+        const config = { ...power, ...screen, edge: { ...power.edge, ...screen.edge } };
         // Nome apagado volta ao que era, em vez de sumir com a linha (para tirar, há a lixeira).
         for (const list of ['fields', 'tiers']) {
             for (const item of config[list]) if (!item.name.trim()) item.name = this.data.definition.power[list].find(old => old.id === item.id)?.name ?? item.name;
         }
         change(config);
         await this.system.setPower(config);
+        await this.render();
+    }
+
+    /** Botões de transformações: na aba Poder (as de todos) e na ficha (usar, liberar, criar as próprias). */
+    async onFormAction(action, id) {
+        const { definition } = this.data;
+        const sheet = this.data.sheets.find(entry => entry.id === this.selectedId);
+        const shared = definition.power.formList.find(form => form.id === id);
+        const theirs = sheet?.power?.forms.find(form => form.id === id);
+        const onDone = () => this.render();
+        const own = { system: this.system, definition, sheet, sheetPower: { values: Object.fromEntries((sheet?.power?.fields ?? []).filter(field => field.value !== null).map(field => [field.id, field.value])) }, onDone };
+        const use = async options => {
+            const result = await this.system.transform(this.selectedId, { ...options, free: true });
+            this.activity.add({ tool: 'ui_transform', ok: true, summary: result.summary });
+            toastr.info(result.summary, 'Transformação');
+        };
+        switch (action) {
+            case 'form-new':
+            case 'form-edit':
+                openFormEditor({ system: this.system, definition, form: shared, onDone });
+                return;
+            case 'form-copy': {
+                let name = `${shared.name} (cópia)`;
+                for (let n = 2; definition.power.formList.some(form => form.name === name); n++) name = `${shared.name} (cópia ${n})`;
+                await this.system.addForms([{ ...shared, id: undefined, name }]);
+                break;
+            }
+            case 'form-delete':
+                if (!(await confirmDialog(`Excluir "${shared?.name}"?`, 'Quem está nela volta ao normal.'))) return;
+                await this.system.removeForm(id);
+                break;
+            case 'form-new-own':
+            case 'form-edit-own':
+                openFormEditor({ ...own, form: action === 'form-new-own' ? null : theirs });
+                return;
+            case 'form-share-own':
+                await this.system.addForms([{ ...theirs, id: undefined }]);
+                await this.system.removeForm(id, { sheet: this.selectedId });
+                toastr.success(`"${theirs.name}" agora vale para todos.`);
+                break;
+            case 'form-delete-own':
+                if (!(await confirmDialog(`Excluir "${theirs?.name}"?`, `A transformação sai da ficha de ${sheet.name}.`))) return;
+                await this.system.removeForm(id, { sheet: this.selectedId });
+                break;
+            case 'form-unlock':
+                if (!(await confirmDialog(`Liberar "${theirs?.name}"?`, `${sheet.name} passa a poder usar esta transformação.`))) return;
+                await use({ form: id, action: 'unlock' });
+                break;
+            case 'form-base':
+                if (!sheet?.power?.active.length) return;
+                await use({ form: 'base' });
+                break;
+            case 'form-toggle': {
+                let effect;
+                if (theirs?.variable && !theirs.active) {
+                    const answer = await promptText(theirs.name, formatEffect(theirs.total) || '×2', 'Qual o efeito desta vez? Ex.: ×3, ×10, +5000');
+                    if (answer === null || answer === undefined || answer === false) return;
+                    effect = readChosenEffect(answer);
+                    if (!effect) throw new Error(`Não entendi "${answer}". Use ×3, +1000 ou +30%.`);
+                }
+                await use({ form: id, action: theirs?.active ? 'leave' : 'enter', effect });
+                break;
+            }
+            default:
+                return;
+        }
         await this.render();
     }
 
@@ -958,7 +1029,7 @@ export class SystemView {
                     this.goBack();
                     return;
                 case 'power-preset':
-                    if (this.data.definition.power.fields.length && !(await confirmDialog('Trocar o sistema de poder?', 'Os valores e níveis que você montou aqui são substituídos. Nas fichas, continuam os valores com o mesmo nome.'))) return;
+                    if (this.data.definition.power.fields.length && !(await confirmDialog('Trocar o sistema de poder?', 'Os valores e níveis que você montou aqui são substituídos. As transformações que você criou ficam, e nas fichas continuam os valores com o mesmo nome.'))) return;
                     await this.system.applyPowerPreset(button.dataset.preset);
                     await this.render();
                     break;
@@ -971,14 +1042,35 @@ export class SystemView {
                     const { list } = button.dataset;
                     await this.changePowerForm(config => {
                         if (list === 'fields') config.fields.push({ name: 'Novo valor', max: config.fields.at(-1)?.max });
+                        else if (list === 'edge') {
+                            const last = this.data.definition.power.edge.steps.at(-1) ?? { from: 1, bonus: 0, damage: 1 };
+                            config.edge.steps.push({ from: last.from * 2 || 1, bonus: last.bonus + 5, damage: last.damage });
+                        }
                         else config.tiers.push({ name: 'Novo nível', min: (this.data.definition.power.tiers.at(-1)?.min ?? -1) + 1 });
                     });
-                    const names = this.body.querySelectorAll(`[data-power="${list === 'fields' ? 'field-name' : 'tier-name'}"]`);
+                    const names = this.body.querySelectorAll(`[data-power="${{ fields: 'field-name', tiers: 'tier-name', edge: 'edge-from' }[list]}"]`);
                     names[names.length - 1]?.select();
                     break;
                 }
                 case 'power-remove':
-                    await this.changePowerForm(config => config[button.dataset.list].splice(Number(button.dataset.index), 1));
+                    await this.changePowerForm(config => (button.dataset.list === 'edge' ? config.edge.steps : config[button.dataset.list]).splice(Number(button.dataset.index), 1));
+                    break;
+                case 'power-generate':
+                case 'form-generate':
+                    await openPowerGenerator({ system: this.system, lore: this.system.lore, mode: action === 'power-generate' ? 'power' : 'forms', onDone: () => this.render() });
+                    break;
+                case 'form-new':
+                case 'form-edit':
+                case 'form-copy':
+                case 'form-delete':
+                case 'form-new-own':
+                case 'form-edit-own':
+                case 'form-share-own':
+                case 'form-delete-own':
+                case 'form-toggle':
+                case 'form-unlock':
+                case 'form-base':
+                    await this.onFormAction(action, button.dataset.form);
                     break;
                 case 'new-system':
                     openNewSystem({ library: this.system.library, onDone: () => this.render() });
@@ -1269,10 +1361,16 @@ export class SystemView {
                 await this.render();
                 return;
             }
+            if (field === 'form-effect') {
+                const effect = readChosenEffect(value);
+                if (!effect) throw new Error(`Não entendi "${value}". Use ×3, +1000 ou +30%.`);
+                await this.system.transform(this.selectedId, { form: id, effect, free: true });
+                await this.render();
+                return;
+            }
             const changes = {
                 power: { power: [{ id, value }] },
-                'power-form': { powerForm: value },
-                'power-multiplier': { powerMultiplier: value || 1 },
+                'power-shown': { powerShown: value || 'none' },
                 role: { role: value },
                 threat: { threat: value || 'none' },
                 profile: { [target.dataset.profile]: value },

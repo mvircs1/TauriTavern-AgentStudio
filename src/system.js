@@ -23,7 +23,10 @@ import {
     withPreset,
 } from './dice.js';
 import { attackCheckOf, basicAttack, normalizeProfile, numberedNames, parseRole, parseThreat, PROFILE_FIELDS, ROLES, startingValues, THREATS } from './creature.js';
-import { changePower, normalizePower, normalizeSheetPower, POWER_PRESETS, powerInfo, powerText, powerView } from './power.js';
+import { readNumbers } from './arg-text.js';
+import { activeForms, changePower, normalizePower, normalizeSheetPower, POWER_PRESETS, powerEdge, powerInfo, powerText, powerView, putInForm, saveOwnForm, setActiveForms } from './power.js';
+import { findForm, isBaseForm, MAX_FORMS, normalizeForm } from './power-forms.js';
+import { formatPower, parseEffect, parsePowerNumber } from './power-number.js';
 import { DEFAULT_SYSTEM, KINDS, normalizeName, uniqueDefinitionId } from './system-definition.js';
 import { SystemLibrary } from './system-library.js';
 import { createSerialQueue, generateId, LOG_PREFIX } from './util.js';
@@ -624,11 +627,299 @@ export class SystemService {
         });
     }
 
-    /** Começa de um modelo pronto e liga. Valores das fichas com o mesmo nome continuam. */
-    applyPowerPreset(presetId) {
+    /** Começa de um modelo pronto e liga. Valores das fichas com o mesmo nome e transformações suas continuam. */
+    async applyPowerPreset(presetId) {
         const preset = POWER_PRESETS[presetId];
-        if (!preset) return Promise.reject(new Error('Modelo desconhecido.'));
-        return this.setPower({ ...preset.power, enabled: true });
+        if (!preset) throw new Error('Modelo desconhecido.');
+        const { power } = await this.getDefinition();
+        const ready = new Set(Object.values(POWER_PRESETS).flatMap(item => item.power.formList ?? []).map(form => normalizeName(form.name)));
+        const mine = power.formList.filter(form => !ready.has(normalizeName(form.name)));
+        return this.setPower({ ...preset.power, enabled: true, forms: preset.power.forms || mine.length > 0, formList: [...preset.power.formList ?? [], ...mine] });
+    }
+
+    // ---------- transformações ----------
+
+    /** Se o sistema atual usa transformações (para mostrar ou esconder a ferramenta da IA). */
+    usesForms() {
+        return this.definition?.power?.enabled === true && this.definition.power.forms === true;
+    }
+
+    /** Recurso que paga uma transformação. Se não existir neste sistema, vale o depois da Vida. */
+    formResource(form) {
+        const { resources } = this.definition;
+        return (form.resource ? findByName(resources, form.resource) : null) ?? resources[1] ?? resources[0] ?? null;
+    }
+
+    /** Alvo de um bônus de transformação: 'checks' ou o id de uma perícia, atributo ou estatística. */
+    bonusTarget(reference) {
+        try { return this.conditionTarget(reference); } catch { return null; }
+    }
+
+    /** Como descrever custos e bônus de transformações com os nomes deste sistema. */
+    formNames() {
+        const { skills, attributes, stats } = this.definition;
+        return {
+            resourceName: form => this.formResource(form)?.name ?? null,
+            targetName: reference => {
+                const id = this.bonusTarget(reference);
+                return id === 'checks' ? 'todos os testes' : [...skills, ...attributes, ...stats].find(item => item.id === id)?.name ?? null;
+            },
+        };
+    }
+
+    /** Confere o que a pessoa escreveu no formulário (efeitos e bônus em texto). */
+    buildForm(input, prefix) {
+        const { power } = this.definition;
+        const effect = (raw, where) => {
+            const parsed = parseEffect(raw);
+            if (parsed === undefined) throw new Error(`Não entendi "${raw}" em ${where}. Use ×50, +1000, +30% ou x2 +500.`);
+            return parsed;
+        };
+        const values = Object.fromEntries(Object.entries(input.values ?? {}).map(([id, raw]) => [id, effect(raw, power.fields.find(field => field.id === id)?.name ?? id)]));
+        let { bonuses } = input;
+        if (typeof bonuses === 'string') {
+            try { bonuses = readNumbers(bonuses, 'value', '"Defesa +2, Luta +1"')?.map(item => ({ target: item.name, value: item.value })) ?? []; } catch {
+                throw new Error(`Não entendi os bônus "${input.bonuses}". Escreva como: Defesa +2, todos os testes +1.`);
+            }
+        }
+        bonuses = (bonuses ?? []).map(item => {
+            const target = this.bonusTarget(item.target);
+            if (!target) throw new Error(`"${item.target}" não é perícia, atributo nem estatística deste sistema. Para tudo, use "todos os testes".`);
+            return { target, value: item.value };
+        });
+        if (String(input.min ?? '').trim() && parsePowerNumber(input.min) === null) throw new Error(`Não entendi o poder mínimo "${input.min}".`);
+        const form = normalizeForm({ ...input, total: effect(input.total, 'poder total'), values, bonuses }, power.fields, prefix);
+        if (!form) throw new Error('A transformação precisa de um nome.');
+        return form;
+    }
+
+    /** Cria ou edita uma transformação do sistema (sem `sheet`) ou só de um personagem. */
+    saveForm(input, { sheet: reference = null } = {}) {
+        return this.run(async () => {
+            const form = this.buildForm(input, reference ? 'own-' : 'f-');
+            if (reference) {
+                const scope = this.scope();
+                const item = await this.resolve(reference, scope);
+                const saved = saveOwnForm(this.definition.power, item.sheet.power, { ...form, id: input.id });
+                item.sheet.power = saved.power;
+                await this.persist(item, scope);
+                return saved.id;
+            }
+            const list = this.definition.power.formList;
+            const index = list.findIndex(item => item.id === input.id);
+            if (list.some((item, position) => position !== index && normalizeName(item.name) === normalizeName(form.name))) throw new Error(`Já existe uma transformação chamada "${form.name}".`);
+            if (index < 0 && list.length >= MAX_FORMS) throw new Error(`No máximo ${MAX_FORMS} transformações.`);
+            this.definition.power = normalizePower({ ...this.definition.power, forms: true, formList: index < 0 ? [...list, form] : list.map((item, position) => (position === index ? { ...form, id: item.id } : item)) });
+            await this.saveDefinition();
+            this.emit({ type: 'definition' });
+            return this.definition.power.formList[index < 0 ? list.length : index].id;
+        });
+    }
+
+    /** Junta várias de uma vez (as criadas pela IA). As de mesmo nome são trocadas. */
+    addForms(forms) {
+        return this.run(async () => {
+            const built = forms.map(form => this.buildForm(form, 'f-'));
+            const names = new Set(built.map(form => normalizeName(form.name)));
+            const kept = this.definition.power.formList.map(form => {
+                const fresh = built.find(item => normalizeName(item.name) === normalizeName(form.name));
+                return fresh ? { ...fresh, id: form.id } : form;
+            });
+            const old = new Set(this.definition.power.formList.map(form => normalizeName(form.name)));
+            this.definition.power = normalizePower({ ...this.definition.power, forms: true, formList: [...kept, ...built.filter(form => !old.has(normalizeName(form.name)))] });
+            await this.saveDefinition();
+            this.emit({ type: 'definition' });
+            return names.size;
+        });
+    }
+
+    removeForm(id, { sheet: reference = null } = {}) {
+        return this.run(async () => {
+            if (reference) {
+                const scope = this.scope();
+                const item = await this.resolve(reference, scope);
+                const power = normalizeSheetPower(item.sheet.power);
+                item.sheet.power = { ...power, own: power.own.filter(form => form.id !== id), active: power.active.filter(form => form.id !== id) };
+                await this.persist(item, scope);
+                return;
+            }
+            this.definition.power = normalizePower({ ...this.definition.power, formList: this.definition.power.formList.filter(form => form.id !== id) });
+            await this.saveDefinition();
+            this.emit({ type: 'definition' });
+        });
+    }
+
+    /** Condição que fica quando uma transformação acaba ("Exausto -2 por 3 rodadas"). */
+    leaveAftermath(sheet, forms) {
+        const left = [];
+        for (const { after } of forms) {
+            if (!after) continue;
+            const list = (sheet.conditions ?? []).filter(entry => normalizeName(entry.name) !== normalizeName(after.name));
+            if (list.length >= MAX_CONDITIONS) continue;
+            sheet.conditions = [...list, normalizeCondition({ name: after.name, target: after.value ? 'checks' : null, value: after.value, rounds: after.rounds })];
+            left.push(after.name);
+        }
+        return left;
+    }
+
+    /**
+     * Entra ou sai de uma transformação, ou libera uma. Cobra o custo e confere requisito e liberação, a não
+     * ser com `free` (o painel, onde quem manda é a pessoa, dispensa requisito e liberação, mas não o custo).
+     */
+    transform(reference, { form: wanted, action = 'enter', effect, description, free = false, runId } = {}) {
+        return this.run(async () => {
+            const scope = this.scope();
+            const config = this.definition.power;
+            if (!config.enabled || !config.forms) throw new Error('These rules have no transformations (the user turns them on in the "Poder" tab).');
+            const item = await this.resolve(reference, scope);
+            const { sheet } = item;
+            const names = this.formNames();
+            const before = powerView(config, sheet.power, names);
+            const list = before.forms.filter(form => !form.locked).map(form => `${form.name}${form.effect ? ` (${form.effect})` : ''}`).join(', ') || 'none';
+            const parsed = parseEffect(effect);
+            if (parsed === undefined) throw new Error(`Could not read the effect "${effect}". Use "x3", "+500", "+30%" or "x2 +500".`);
+            const text = String(wanted ?? '').normalize('NFC').trim();
+
+            // Sair: de uma, ou de todas.
+            if (action === 'leave' || (action === 'enter' && isBaseForm(text))) {
+                const one = isBaseForm(text) ? null : findForm(before.active.map(entry => entry.form), text);
+                if (!isBaseForm(text) && !one) throw new Error(`${sheet.name} is not in "${text}". Active: ${before.form || 'none (base form)'}.`);
+                const ended = one ? [one] : before.active.map(entry => entry.form);
+                await this.captureSheet(runId, item, scope);
+                sheet.power = setActiveForms(config, sheet.power, before.active.map(entry => entry.id).filter(id => !ended.some(form => form.id === id)));
+                const aftermath = this.leaveAftermath(sheet, ended);
+                await this.persist(item, scope);
+                return this.transformResult(sheet, before, { left: ended.map(form => form.name), aftermath });
+            }
+            if (!text) throw new Error(`"form" is required. Available: ${list}.`);
+
+            // "Super Saiyajin + Kaioken", se o sistema deixa somar.
+            const parts = config.stackForms && text.includes('+') && !findForm(before.forms, text, { exact: true }) ? text.split('+').map(part => part.trim()).filter(Boolean) : [text];
+            let power = normalizeSheetPower(sheet.power);
+            const chosen = [];
+            const totals = {};
+            let note;
+            for (const name of parts) {
+                let form = findForm(before.forms, name, { exact: Boolean(parsed) });
+                if (form?.variable) {
+                    if (parsed) totals[form.id] = parsed;
+                } else if (form && parsed && !form.own) note = `${form.name} is defined by the user's rules, so the effect you passed was ignored.`;
+                else if (parsed && (form || config.improvise || free)) {
+                    const saved = saveOwnForm(config, power, { ...form, name: form?.name ?? name, total: parsed, description: description ?? form?.description });
+                    power = saved.power;
+                    form = { ...power.own.find(entry => entry.id === saved.id), own: true, locked: false };
+                }
+                if (!form) {
+                    throw new Error(config.improvise
+                        ? `"${name}" is not a known transformation of ${sheet.name}. Available: ${list}. To create it for them, pass "effect" (e.g. "x3").`
+                        : `"${name}" is not in the user's list. Use one of: ${list}.`);
+                }
+                chosen.push(form);
+            }
+
+            if (action === 'unlock') {
+                power.known = [...new Set([...power.known, ...chosen.filter(form => !form.own).map(form => form.id)])];
+                await this.captureSheet(runId, item, scope);
+                sheet.power = power;
+                await this.persist(item, scope);
+                const unlocked = chosen.map(form => form.name).join(', ');
+                return { read_this: `${sheet.name} can now use: ${unlocked}. Not transformed yet.`, sheet: sheet.name, unlocked, summary: `${sheet.name} liberou ${unlocked}` };
+            }
+
+            const activeIds = before.active.map(entry => entry.id);
+            const fresh = chosen.filter(form => !activeIds.includes(form.id));
+            if (!free) {
+                const locked = fresh.find(form => form.locked);
+                if (locked) throw new Error(`${sheet.name} has not unlocked "${locked.name}". Available: ${list}. If the story just gave it to them, use action "unlock" first.`);
+                const weak = fresh.find(form => form.min && (before.base ?? 0) < form.min);
+                if (weak) throw new Error(`"${weak.name}" needs a base power of ${weak.min}; ${sheet.name} has ${before.base ?? 0}.`);
+            }
+            // Custos somados por recurso, conferidos antes de cobrar qualquer um.
+            const costs = new Map();
+            for (const form of fresh.filter(entry => entry.cost)) {
+                const resource = this.formResource(form);
+                if (resource) costs.set(resource, (costs.get(resource) ?? 0) + form.cost);
+            }
+            const valueOf = resource => sheet.resources[resource.id] ?? { current: resource.defaultMax, max: resource.defaultMax };
+            for (const [resource, cost] of costs) {
+                if (valueOf(resource).current < cost) throw new Error(`Not enough ${resource.name}: ${sheet.name} has ${valueOf(resource).current}, "${fresh.map(form => form.name).join(' + ')}" costs ${cost}.`);
+            }
+            await this.captureSheet(runId, item, scope);
+            const paid = [];
+            for (const [resource, cost] of costs) {
+                const value = valueOf(resource);
+                sheet.resources[resource.id] = { ...value, current: value.current - cost };
+                paid.push(`${resource.name} ${value.current} → ${value.current - cost}`);
+            }
+            sheet.power = setActiveForms(config, power, [...(config.stackForms ? activeIds : []), ...chosen.map(form => form.id)], totals);
+            await this.persist(item, scope);
+            return this.transformResult(sheet, before, { entered: chosen.map(form => form.name), paid, note });
+        });
+    }
+
+    transformResult(sheet, before, { entered = [], left = [], paid = [], aftermath = [], note }) {
+        const after = powerView(this.definition.power, sheet.power, this.formNames());
+        const value = (view, format) => (view.set && view.total !== null ? format(view) : null);
+        const change = value(after, () => `${formatPower(before.total)} → ${formatPower(after.total)}${after.unit ? ` ${after.unit}` : ''}`);
+        const story = [
+            entered.length ? `${sheet.name} is now in ${after.form}` : left.length ? `${sheet.name} left ${left.join(', ')}${after.form ? ` (still in ${after.form})` : ' and is back to normal'}` : `${sheet.name} was already in the base form`,
+            after.set ? `power ${powerText(before, { detail: false })} → ${powerText(after)}` : 'their base power is not set yet: set it with sheet_update "power"',
+            paid.length ? `paid: ${paid.join(', ')}` : null,
+            aftermath.length ? `new condition: ${aftermath.join(', ')}` : null,
+        ];
+        const result = {
+            read_this: `${story.filter(Boolean).join('; ')}. Already applied: narrate it and do not multiply anything by hand.`,
+            sheet: sheet.name,
+            form: after.form || 'base',
+            power: powerText(after),
+            summary: `${sheet.name}: ${entered.length ? after.form : after.form ? `saiu de ${left.join(', ')}` : 'forma base'}${change ? ` (${change})` : ''}${paid.length ? `, ${paid.join(', ')}` : ''}${aftermath.length ? `, ficou ${aftermath.join(', ')}` : ''}`,
+        };
+        if (note) result.note = note;
+        return result;
+    }
+
+    /**
+     * Passa uma rodada para as transformações: cobra a manutenção e conta a duração. Sem recurso ou sem
+     * rodadas, a pessoa volta ao normal. Devolve { ended: [{ sheet, form, reason }], paid: [texto] }.
+     */
+    tickForms(sheetIds, { runId } = {}) {
+        return this.run(async () => {
+            const scope = this.scope();
+            const config = this.definition.power;
+            const report = { ended: [], paid: [] };
+            if (!config.enabled || !config.forms) return report;
+            for (const id of new Set(sheetIds)) {
+                let item;
+                try { item = await this.resolve(id, scope); } catch { continue; }
+                const { sheet } = item;
+                const { active } = powerView(config, sheet.power);
+                if (!active.some(entry => entry.rounds || entry.form.upkeep)) continue;
+                await this.captureSheet(runId, item, scope);
+                const ended = [];
+                const stay = [];
+                for (const { form, rounds } of active) {
+                    const resource = form.upkeep ? this.formResource(form) : null;
+                    const value = resource ? sheet.resources[resource.id] ?? { current: resource.defaultMax, max: resource.defaultMax } : null;
+                    let reason = null;
+                    if (rounds === 1) reason = 'acabou o tempo';
+                    else if (value && value.current < form.upkeep) reason = `faltou ${resource.name}`;
+                    if (reason) {
+                        ended.push(form);
+                        report.ended.push({ sheet: sheet.name, form: form.name, reason });
+                        continue;
+                    }
+                    if (value) {
+                        sheet.resources[resource.id] = { ...value, current: value.current - form.upkeep };
+                        report.paid.push(`${sheet.name}: ${resource.name} ${value.current} → ${value.current - form.upkeep} (${form.name})`);
+                    }
+                    stay.push({ id: form.id, rounds: rounds ? rounds - 1 : null, total: form.chosen ? form.total : null });
+                }
+                sheet.power = { ...normalizeSheetPower(sheet.power), active: stay };
+                this.leaveAftermath(sheet, ended);
+                await this.persist(item, scope);
+            }
+            return report;
+        });
     }
 
     resetDefinition() {
@@ -823,7 +1114,10 @@ export class SystemService {
             .filter(entry => entry.bonus?.target === targetId)
             .reduce((total, entry) => total + entry.bonus.value, 0);
         const conditions = sheet.conditions ?? [];
-        const conditionBonus = targetId => conditions
+        // Transformações ativas também podem dar bônus: contam junto com as condições.
+        const formBonuses = activeForms(definition.power, sheet.power).flatMap(form => form.bonuses)
+            .map(entry => ({ target: this.bonusTarget(entry.target), value: entry.value }));
+        const conditionBonus = targetId => [...conditions, ...formBonuses]
             .filter(entry => entry.target === targetId)
             .reduce((total, entry) => total + entry.value, 0);
 
@@ -970,6 +1264,7 @@ export class SystemService {
             notes: sheet.notes,
             conditions: conditionList,
             checkModifier: conditionBonus('checks'),
+            conditionLabel: formBonuses.length ? (conditions.some(entry => entry.value) ? 'condições e transformação' : 'transformação') : 'condições',
             money: sheet.money ?? 0,
             currency: definition.currency,
             attitude: sheet.attitude ?? '',
@@ -977,7 +1272,7 @@ export class SystemService {
             skills,
             resources,
             stats,
-            power: powerView(definition.power, sheet.power),
+            power: powerView(definition.power, sheet.power, this.formNames()),
             abilities,
             items,
             updatedAt: sheet.updatedAt,
@@ -994,6 +1289,9 @@ export class SystemService {
             location: view.location,
             ...npcToolView(view, { full: true }),
             ...(view.power ? { power: powerText(view.power) || 'not set yet: set it with sheet_update "power"' } : {}),
+            ...(view.power?.forms.some(form => !form.locked) ? {
+                transformations: view.power.forms.filter(form => !form.locked).slice(0, 20).map(form => `${form.name}${[form.effect, form.details].some(Boolean) ? `: ${[form.effect, form.details].filter(Boolean).join('; ')}` : ''}`),
+            } : {}),
             resources: view.resources.map(r => ({ name: r.name, current: r.current, max: r.max })),
             stats: view.stats.map(s => {
                 const stat = { name: s.name, total: s.total, bonus: s.bonus };
@@ -1066,7 +1364,7 @@ export class SystemService {
                     return stat;
                 });
             }
-            if (definition.power.enabled && (wants('power') || wants('rules'))) result.power_system = powerInfo(definition.power);
+            if (definition.power.enabled && (wants('power') || wants('rules'))) result.power_system = powerInfo(definition.power, this.formNames());
             if (wants('abilities')) {
                 result.ability_fields = definition.abilityFields.map(f => ({ name: f.name, description: f.description }));
             }
@@ -1153,10 +1451,12 @@ export class SystemService {
             const profile = Object.fromEntries(PROFILE_FIELDS.filter(field => rest[field] !== undefined && rest[field] !== null).map(field => [field, rest[field]]));
             if (Object.keys(profile).length) sheet.profile = normalizeProfile({ ...sheet.profile, ...profile });
         }
-        const { power, powerForm, powerMultiplier } = rest;
+        const { power, powerShown, powerForm, powerMultiplier } = rest;
         // Sem sistema de poder, o que vier é ignorado: não vale derrubar a ficha inteira por isso.
-        if (this.definition.power.enabled && [power, powerForm, powerMultiplier].some(value => value !== undefined && value !== null)) {
-            sheet.power = changePower(this.definition.power, sheet.power, { changes: toChangeList(power), form: powerForm, multiplier: powerMultiplier });
+        if (this.definition.power.enabled) {
+            const given = value => value !== undefined && value !== null;
+            if (given(power) || given(powerShown)) sheet.power = changePower(this.definition.power, sheet.power, { changes: toChangeList(power), shown: powerShown ?? undefined });
+            if (given(powerForm) || given(powerMultiplier)) sheet.power = putInForm(this.definition.power, sheet.power, { form: powerForm, multiplier: powerMultiplier });
         }
         if (money !== undefined && money !== null && money !== '') sheet.money = toInt(money, 'money', { min: 0, max: MONEY_MAX });
         if (attitude !== undefined && attitude !== null) sheet.attitude = String(attitude).normalize('NFC').trim().slice(0, MAX_ATTITUDE);
@@ -1554,24 +1854,30 @@ export class SystemService {
             extraDice: toInt(extraDice ?? 0, 'extra_dice', { min: -10, max: 10 }),
             rollDie: sides => this.die(sides),
         });
-        const total = pool.result + flat + allChecks + situational;
+        let total = pool.result + flat + allChecks + situational;
 
         let target = dc === undefined || dc === null || dc === '' ? null : toInt(dc, 'dc', { min: 0, max: 1000 });
         let defense = null;
         let opposed = null;
+        let edge = null;
         if (target === null && against && againstCheck) {
             // Teste resistido: o alvo rola a perícia dele; empate fica com o alvo.
             const opponent = await this.resolve(against, scope);
             const theirs = await this.performCheck(this.view(opponent), { check: againstCheck, scope });
+            edge = powerEdge(this.definition.power, view.power, this.view(opponent).power);
             opposed = { sheet: theirs.sheet, check: theirs.check, total: theirs.total, math: theirs.math };
             target = theirs.total;
         } else if (target === null && against) {
             const opponent = await this.resolve(against, scope);
             const opponentView = this.view(opponent);
             const defenseStat = this.defenseOf(opponentView, againstStat);
+            edge = powerEdge(this.definition.power, view.power, opponentView.power);
             target = defenseStat.total;
             defense = { sheet: opponentView.name, stat: defenseStat.name, value: defenseStat.total };
         }
+
+        // Quem é bem mais forte leva vantagem, se o usuário ligou isso no sistema de poder.
+        if (edge) total += edge.bonus;
 
         // De onde vem cada número somado (para a IA não precisar adivinhar).
         const parts = [];
@@ -1581,23 +1887,24 @@ export class SystemService {
             if (skill.trainingBonus) parts.push([`treino ${skill.trainingName}`, skill.trainingBonus]);
             if (skill.bonus) parts.push(['modificador extra', skill.bonus]);
             if (skill.itemBonus) parts.push(['itens', skill.itemBonus]);
-            if (skill.conditionBonus) parts.push(['condições', skill.conditionBonus]);
+            if (skill.conditionBonus) parts.push([view.conditionLabel, skill.conditionBonus]);
         } else if (attribute) {
             const base = attribute.rollBonus - attribute.conditionBonus;
             if (base) parts.push([dice.attributeBonus === 'modifier' ? `modificador de ${attribute.name}` : attribute.name, base]);
-            if (attribute.conditionBonus) parts.push(['condições', attribute.conditionBonus]);
+            if (attribute.conditionBonus) parts.push([view.conditionLabel, attribute.conditionBonus]);
         } else {
             const attr = view.attributes.find(a => a.id === stat.attributeId);
             if (stat.base) parts.push(['base', stat.base]);
             if (attr?.rollBonus) parts.push([attr.name, attr.rollBonus]);
             if (stat.bonus) parts.push(['bônus', stat.bonus]);
             if (stat.itemBonus) parts.push(['itens', stat.itemBonus]);
-            if (stat.conditionBonus) parts.push(['condições', stat.conditionBonus]);
+            if (stat.conditionBonus) parts.push([view.conditionLabel, stat.conditionBonus]);
         }
         const counted = parts.reduce((sum, [, value]) => sum + value, 0);
         if (counted !== flat) parts.push(['outros', flat - counted]);
-        if (allChecks) parts.push(['condições (todos os testes)', allChecks]);
+        if (allChecks) parts.push([`${view.conditionLabel} (todos os testes)`, allChecks]);
         if (situational) parts.push(['situacional', situational]);
+        if (edge?.bonus) parts.push([edge.label, edge.bonus]);
 
         const diceText = pool.keep === 'sum'
             ? `${pool.label} [${pool.rolls.join(' + ')}] = ${pool.result}`
@@ -2129,6 +2436,13 @@ export class SystemService {
         }
     }
 
+    /** Dano ajustado pela diferença de poder, se o usuário ligou. Devolve { total, text }. */
+    damageByPower(view, recipient, total) {
+        const edge = recipient ? powerEdge(this.definition.power, view.power, this.view(recipient).power) : null;
+        if (!edge || edge.damage === 1 || total <= 0) return { total, text: '' };
+        return { total: Math.max(1, Math.round(total * edge.damage)), text: `${edge.label}: ×${Math.round(edge.damage * 100) / 100}` };
+    }
+
     /**
      * Arma: rola o ataque (perícia da arma) contra a Defesa do alvo ou uma CD; se acertar, rola o dano
      * (crítico dobra os dados) e tira da Vida do alvo (apply "damage", o padrão com alvo).
@@ -2166,6 +2480,8 @@ export class SystemService {
                 if (hit && entry.damage) {
                     damage = rollExpression(entry.damage, view, sides => this.die(sides), { critical, multiplier: crit.multiplier });
                     if (!damage) throw new Error(`The damage "${entry.damage}" of ${entry.name} is invalid. Fix it with sheet_item.`);
+                    const adjusted = this.damageByPower(view, recipient, damage.total);
+                    if (adjusted.text) damage = { ...damage, total: adjusted.total, detail: `${damage.detail} → ${adjusted.total} (${adjusted.text})`, power: adjusted.text };
                     result.damage = { expression: entry.damage, total: damage.total, detail: damage.detail, type: entry.damageType || undefined, critical: critical || undefined };
                 }
                 story.push(`${view.name} attacks${targetName ? ` ${targetName}` : ''} with ${entry.name}`);
@@ -2176,7 +2492,7 @@ export class SystemService {
                     summary.push(check.summary.replace(`${check.check} de ${view.name}: `, `${check.check}: `));
                 }
                 if (damage) {
-                    story.push(`damage ${entry.damage}${critical ? ` (critical: dice ×${crit.multiplier})` : ''} = ${damage.total}${entry.damageType ? ` ${entry.damageType}` : ''}`);
+                    story.push(`damage ${entry.damage}${critical ? ` (critical: dice ×${crit.multiplier})` : ''}${damage.power ? ` (${damage.power})` : ''} = ${damage.total}${entry.damageType ? ` ${entry.damageType}` : ''}`);
                     summary.push(`dano ${damage.detail}${critical ? ' (crítico)' : ''}`);
                 }
                 const applyMode = apply ?? (recipient ? 'damage' : 'none');
@@ -2398,8 +2714,14 @@ export class SystemService {
                     await this.captureSheet(runId, recipient, scope);
                     const value = recipient.sheet.resources[resourceDefinition.id] ?? { current: resourceDefinition.defaultMax, max: resourceDefinition.defaultMax };
                     const before = value.current;
+                    const adjusted = applyMode === 'damage' ? this.damageByPower(view, recipient, effectRoll.total) : { total: effectRoll.total, text: '' };
+                    if (adjusted.text) {
+                        result.effect.total = adjusted.total;
+                        result.effect.power = adjusted.text;
+                        summary.push(`${adjusted.text} → ${adjusted.total}`);
+                    }
                     const after = applyMode === 'damage'
-                        ? Math.max(0, before - effectRoll.total)
+                        ? Math.max(0, before - adjusted.total)
                         : Math.min(value.max, before + effectRoll.total);
                     recipient.sheet.resources[resourceDefinition.id] = { ...value, current: after };
                     await this.persist(recipient, scope);
@@ -2415,7 +2737,7 @@ export class SystemService {
             const story = [`${ability.name} used by ${view.name}${targetName ? ` on ${targetName}` : ''}`];
             if (result.cost) story.push(`paid ${ability.cost.amount} ${ability.cost.resource} (${result.cost.before} → ${Math.max(0, result.cost.after)})`);
             if (check) story.push(`${hit ? 'HIT' : 'MISS'}: ${check.outcome} (total ${check.total} vs ${check.against ? `${check.against.stat} ${check.dc}` : `DC ${check.dc ?? '-'}`})`);
-            if (result.effect?.total !== undefined) story.push(`effect ${result.effect.expression} rolled ${result.effect.total}`);
+            if (result.effect?.total !== undefined) story.push(`effect ${result.effect.expression} rolled ${effectRoll.total}${result.effect.power ? ` (${result.effect.power}) = ${result.effect.total}` : ''}`);
             else if (result.effect?.text) story.push(`effect: ${result.effect.text}`);
             if (result.applied?.type) {
                 story.push(`${result.applied.type === 'damage' ? 'damage' : 'healing'} applied: ${result.applied.resource} of ${result.applied.sheet} ${result.applied.before} → ${result.applied.after}/${result.applied.max}${result.applied.after === 0 ? ' (reached 0!)' : ''}`);

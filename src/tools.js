@@ -10,7 +10,8 @@
 
 import { readConnections, readLoreRefs, readNumbers, readPairs, readParticipant, readPower, readResources, readSkills } from './arg-text.js';
 import { parseThreat } from './creature.js';
-import { parsePowerNumber } from './power.js';
+import { isBaseForm } from './power-forms.js';
+import { parsePowerNumber } from './power-number.js';
 import { deepNormalizeStrings, EXTENSION_ID, errorMessage, foldText, LOG_PREFIX } from './util.js';
 
 export const STUDIO_PROFILE_ID = 'agent-studio-writer';
@@ -134,15 +135,15 @@ const POWER_VALUES = {
         type: 'object',
         properties: {
             name: { type: 'string', description: 'Value name. Optional when the system has only one.' },
-            value: { type: 'number', description: 'Plain number, without thousands separators.' },
+            // Sem tipo: "+500" muda o valor atual, e virar número tiraria o sinal.
+            value: { description: 'Plain number, without thousands separators.' },
         },
         required: ['value'],
     },
 };
 const POWER_PROPERTIES = {
-    power: { type: 'string', description: 'How strong they really are, in the user\'s power system (system_info "power_system"): "9000", or one number per value like "Ninjutsu 4, Taijutsu 3.5". Omit if the user has no power system. Keep it coherent with the others in the game state.' },
-    power_form: { type: 'string', description: 'Current form or transformation, e.g. "Super Saiyajin". "base" ends it.' },
-    power_multiplier: { type: 'number', description: 'What that form multiplies the total power by, e.g. 50.' },
+    power: { type: 'string', description: 'How strong they really are, in the user\'s power system (system_info "power_system"): "9000", or one number per value like "Ninjutsu 4, Taijutsu 3.5". "+500", "+10%" and "Ninjutsu +1" change the current value (training, new power). Omit if the user has no power system. Keep it coherent with the others in the game state.' },
+    power_shown: { type: 'string', description: 'Power they appear to have while hiding the real one, e.g. "5". "none" stops hiding.' },
 };
 const ABILITY_PROPERTIES = {
     name: { type: 'string', description: 'Ability name (spell, power, technique, attack).' },
@@ -235,7 +236,7 @@ function itemInput(args) {
 }
 
 function powerInput(args) {
-    return { power: args.power, powerForm: args.power_form, powerMultiplier: args.power_multiplier };
+    return { power: args.power, powerShown: args.power_shown };
 }
 
 /** "9000", {"Ninjutsu": 4} ou [{name, value: "9.000"}] → lista com números de verdade. */
@@ -257,6 +258,26 @@ function fixPower(input) {
 
 function profileInput(args) {
     return Object.fromEntries(Object.keys(PROFILE_PROPERTIES).map(field => [field, args[field]]));
+}
+
+/** Campos de sheet_update no formato do serviço. */
+function sheetChanges(args, context) {
+    return {
+        name: args.name,
+        notes: args.notes,
+        role: args.role,
+        threat: args.threat,
+        ...powerInput(args),
+        ...profileInput(args),
+        attitude: args.attitude,
+        attributes: args.attributes,
+        skills: args.skills,
+        stats: args.stats,
+        resources: args.resources,
+        linkLorebook: args.link_lorebook,
+        unlinkLorebook: args.unlink_lorebook === true,
+        runId: context.runId,
+    };
 }
 
 /** Converte uma habilidade vinda do modelo (snake_case) para o formato do serviço. */
@@ -390,6 +411,7 @@ const ARG_ALIASES = {
         threat: ['threat_level', 'difficulty', 'cr', 'level', 'ameaca', 'nivel'],
         power: POWER_ALIASES,
         power_form: ['form', 'transformation', 'transformacao', 'forma'],
+        power_shown: ['shown_power', 'apparent_power', 'suppressed_power', 'aparenta'],
         power_multiplier: ['multiplier', 'form_multiplier', 'multiplicador'],
         count: ['quantity', 'copies', 'amount', 'quantidade'],
         type: ['species', 'race', 'creature_type', 'occupation', 'tipo'],
@@ -408,6 +430,7 @@ const ARG_ALIASES = {
         threat: ['threat_level', 'ameaca'],
         power: POWER_ALIASES,
         power_form: ['form', 'transformation', 'transformacao', 'forma'],
+        power_shown: ['shown_power', 'apparent_power', 'suppressed_power', 'aparenta'],
         power_multiplier: ['multiplier', 'form_multiplier', 'multiplicador'],
         type: ['species', 'race', 'creature_type', 'occupation', 'tipo'],
         appearance: ['looks', 'aparencia', 'description'],
@@ -417,6 +440,13 @@ const ARG_ALIASES = {
         attitude: ['disposition', 'relationship', 'mood', 'disposicao', 'atitude'],
         link_lorebook: ['linkLorebook', 'lorebook_entry', 'link'],
         unlink_lorebook: ['unlinkLorebook', 'unlink'],
+    },
+    transform: {
+        sheet: [...SHEET_ALIASES, 'name'],
+        form: ['transformation', 'power_form', 'to', 'forma', 'transformacao'],
+        action: ['op', 'acao'],
+        effect: ['multiplier', 'power_multiplier', 'multiplicador', 'efeito', 'bonus'],
+        description: ['appearance', 'descricao'],
     },
     sheet_resource: { sheet: [...SHEET_ALIASES, 'name', 'target'], resource: ['stat', 'resource_name', 'pool', 'type'], delta: ['amount', 'change', 'diff', 'value'], set: ['value_set', 'new_value', 'to'] },
     sheet_delete: { sheet: [...SHEET_ALIASES, 'name'] },
@@ -715,6 +745,13 @@ const ARG_FIXES = {
             if (lose !== undefined) input.delta = -Math.abs(Number(lose));
             else if (gain !== undefined) input.delta = Math.abs(Number(gain));
         }
+    },
+    transform: input => {
+        const action = foldText(input.action ?? '');
+        if (['leave', 'exit', 'end', 'revert', 'off', 'sair', 'voltar', 'desfazer', 'deactivate', 'remove'].includes(action)) input.action = 'leave';
+        else if (['unlock', 'learn', 'teach', 'liberar', 'desbloquear', 'aprender'].includes(action)) input.action = 'unlock';
+        else input.action = 'enter';
+        if (typeof input.effect === 'number') input.effect = `x${input.effect}`;
     },
     sheet_rest: input => {
         const kind = foldText(input.kind ?? '');
@@ -1139,6 +1176,8 @@ export function buildToolDefinitions({ fs, lore, system, map, campaign, bestiary
                 threat: args.threat,
                 count: args.count,
                 ...powerInput(args),
+                powerForm: args.power_form,
+                powerMultiplier: args.power_multiplier,
                 ...profileInput(args),
                 attitude: args.attitude,
                 money: args.money,
@@ -1159,7 +1198,7 @@ export function buildToolDefinitions({ fs, lore, system, map, campaign, bestiary
         {
             name: 'sheet_update',
             group: TOOL_GROUPS.system,
-            description: 'Change a sheet: name, notes, role, who the NPC is (type, appearance, personality, goal, secret), power rating and transformation (power, power_form), attribute scores, skill bonuses, stat bonuses (e.g. armor +2 Defesa), resource maximum/current; link it to a lorebook entry (link_lorebook) or move it back into this chat (unlink_lorebook). For damage, healing or spending during play prefer sheet_resource; for abilities use sheet_ability.',
+            description: 'Change a sheet: name, notes, role, who the NPC is (type, appearance, personality, goal, secret), power rating (power), attribute scores, skill bonuses, stat bonuses (e.g. armor +2 Defesa), resource maximum/current; link it to a lorebook entry (link_lorebook) or move it back into this chat (unlink_lorebook). For damage, healing or spending during play prefer sheet_resource; for abilities use sheet_ability.',
             inputSchema: {
                 type: 'object',
                 properties: {
@@ -1180,23 +1219,34 @@ export function buildToolDefinitions({ fs, lore, system, map, campaign, bestiary
                 },
             },
             accepts: { ...SHEET_ACCEPTS, link_lorebook: LORE_LINK },
-            run: (args, context) => system.updateSheet(args.sheet, {
-                name: args.name,
-                notes: args.notes,
-                role: args.role,
-                threat: args.threat,
-                ...powerInput(args),
-                ...profileInput(args),
-                attitude: args.attitude,
-                attributes: args.attributes,
-                skills: args.skills,
-                stats: args.stats,
-                resources: args.resources,
-                linkLorebook: args.link_lorebook,
-                unlinkLorebook: args.unlink_lorebook === true,
-                runId: context.runId,
-            }),
+            run: async (args, context) => {
+                const result = await system.updateSheet(args.sheet, sheetChanges(args, context));
+                if (args.power_form === undefined && args.power_multiplier === undefined) return result;
+                // Formato antigo: transformação no meio da edição. Passa pelas mesmas regras da ferramenta própria.
+                const { power, note, read_this: read } = await system.transform(args.name ?? args.sheet, { form: args.power_form ?? 'Transformação', effect: isBaseForm(args.power_form) ? undefined : args.power_multiplier, runId: context.runId });
+                return { ...result, read_this: read, power, ...(note ? { note } : {}) };
+            },
             summarize: (args, result) => `Editou a ficha de ${result.name}`,
+        },
+        {
+            name: 'transform',
+            group: TOOL_GROUPS.system,
+            // Só aparece para a IA quando o sistema do usuário usa transformações.
+            when: () => system.usesForms(),
+            description: 'Put a character into a transformation of the user\'s power system, take them out of it ("form": "base"), or unlock one for them. Power, bonuses, cost and duration are applied automatically: do not multiply anything by hand. The available ones are in the game state and in system_info section "power".',
+            inputSchema: {
+                type: 'object',
+                properties: {
+                    sheet: SHEET_PARAM,
+                    form: { type: 'string', description: 'Transformation name, e.g. "Kaioken". "base" goes back to normal.' },
+                    action: { type: 'string', enum: ['enter', 'leave', 'unlock'], description: 'Default "enter". "unlock" only teaches it, without transforming.' },
+                    effect: { type: 'string', description: 'Only for a form marked "variável" or one that is not in the list yet: "x3", "+500", "+30%" or "x2 +500".' },
+                    description: { type: 'string', description: 'Only for a new form: what it looks like.' },
+                },
+                required: ['form'],
+            },
+            run: (args, context) => system.transform(args.sheet, { form: args.form, action: args.action, effect: args.effect, description: args.description, runId: context.runId }),
+            summarize: (args, result) => result.summary,
         },
         {
             name: 'sheet_resource',
@@ -1777,6 +1827,11 @@ export class AgentToolBridge {
         return this.getSettings()[group] !== false;
     }
 
+    /** Ligada nas configurações e útil para o sistema atual (ex.: transformações). */
+    isToolEnabled(definition) {
+        return this.isGroupEnabled(definition.group) && definition.when?.() !== false;
+    }
+
     toolId(name) {
         return this.registered.get(name) ?? `extension/${EXTENSION_ID}:${name}`;
     }
@@ -1794,7 +1849,7 @@ export class AgentToolBridge {
                     description: definition.description,
                     inputSchema: definition.inputSchema,
                     contexts: ['chat', 'session'],
-                    enabled: this.isGroupEnabled(definition.group),
+                    enabled: this.isToolEnabled(definition),
                 }, (args, context) => this.execute(definition, args, context));
                 this.registered.set(definition.name, `extension/${EXTENSION_ID}:${definition.name}`);
             } catch (error) {
@@ -1829,11 +1884,24 @@ export class AgentToolBridge {
         for (const definition of this.definitions) {
             if (!this.registered.has(definition.name)) continue;
             try {
-                await this.agentApi.tools.setEnabled(this.toolId(definition.name), this.isGroupEnabled(definition.group));
+                await this.agentApi.tools.setEnabled(this.toolId(definition.name), this.isToolEnabled(definition));
             } catch (error) {
                 console.warn(LOG_PREFIX, `Falha ao ligar/desligar ${definition.name}`, error);
             }
         }
+    }
+
+    /** Trocar de sistema ou mexer no poder pode ligar ou desligar ferramentas (as que têm `when`). */
+    followRules(system) {
+        const state = () => this.definitions.filter(definition => definition.when).map(definition => this.isToolEnabled(definition)).join();
+        let known = state();
+        return system.onChange(async change => {
+            if (change.type === 'sheet' || change.type === 'roll') return;
+            await system.getDefinition();
+            if (state() === known) return;
+            known = state();
+            await this.applyEnabledState();
+        });
     }
 
     async execute(definition, args, context) {

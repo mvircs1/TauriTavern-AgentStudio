@@ -15,6 +15,7 @@ const MAX_ALLIES_IN_PROMPT = 4;
 /** Quantos poderes vão no bloco, e quantos deles com cada valor (o resto leva só o total). */
 const MAX_POWERS_IN_PROMPT = 14;
 const MAX_DETAILED_POWERS = 6;
+const MAX_FORMS_IN_PROMPT = 12;
 
 export class StatePrompt {
     /**
@@ -110,7 +111,21 @@ export class StatePrompt {
             lines.push(`${config.name} (poder real, do mais forte ao mais fraco${scale}): ${ranked.map(sheet => `${sheet.name} ${powerText(sheet.power, { detail: detailed.has(sheet.id) })}`).join('; ')}`);
         }
         if (unknown.length) lines.push(`${config.name} ainda não definido: ${unknown.slice(0, 6).join(', ')}`);
+        if (config.forms) lines.push(...this.formLines(config, snapshot.sheets.filter(sheet => matters(sheet) === 0)));
         return lines;
+    }
+
+    /** Transformações que dá para usar agora: as do sistema numa linha só, e as próprias (ou liberadas) de cada um. */
+    formLines(config, sheets) {
+        const describe = form => `${form.name}${form.effect ? ` ${form.effect}` : ''}`;
+        const list = forms => `${forms.slice(0, MAX_FORMS_IN_PROMPT).map(describe).join(', ')}${forms.length > MAX_FORMS_IN_PROMPT ? ` (+${forms.length - MAX_FORMS_IN_PROMPT}, ver system_info "power")` : ''}`;
+        const common = config.unlockForms ? [] : sheets[0]?.power?.forms.filter(form => !form.own) ?? [];
+        const parts = common.length ? [`para todos: ${list(common)}`] : [];
+        for (const sheet of sheets.slice(0, MAX_DETAILED_POWERS)) {
+            const theirs = sheet.power?.forms.filter(form => (form.own || config.unlockForms) && !form.locked) ?? [];
+            if (theirs.length) parts.push(`${sheet.name}: ${list(theirs)}`);
+        }
+        return parts.length ? [`Transformações (ative com transform): ${parts.join('; ')}`] : [];
     }
 
     async refresh() {

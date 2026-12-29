@@ -1,7 +1,7 @@
 ---
 name: agent-studio
-description: Guia das ferramentas do Agent Studio. Cobre o estúdio de arquivos persistente (studio_*), os lorebooks/World Info (lorebook_*) e o sistema de RPG com fichas de jogador, NPCs e monstros, bestiário, nível de poder, Vida/Mana, Defesa, perícias com treinamento, habilidades, itens/equipamento e testes de dados, dinheiro, descanso, condições (system_*, sheet_*, bestiary, ability_use, roll_dice), combate, missões e tempo (combat, quest, game_time), e o mapa do mundo em três níveis com a posição do jogador (map_*). Leia no começo de qualquer run em que o usuário fale de lore, notas, organizar informações, lorebook, ficha, atributos, perícias, habilidades, magias, itens, equipamento, dano, cura, combate, iniciativa, NPC, monstro, inimigo, condição, dinheiro, compra, descanso, missão, tempo, teste de dado, lugares, viagem ou mapa.
-version: 0.12.1
+description: Guia das ferramentas do Agent Studio. Cobre o estúdio de arquivos persistente (studio_*), os lorebooks/World Info (lorebook_*) e o sistema de RPG com fichas de jogador, NPCs e monstros, bestiário, nível de poder e transformações, Vida/Mana, Defesa, perícias com treinamento, habilidades, itens/equipamento e testes de dados, dinheiro, descanso, condições (system_*, sheet_*, bestiary, ability_use, roll_dice), combate, missões e tempo (combat, quest, game_time), e o mapa do mundo em três níveis com a posição do jogador (map_*). Leia no começo de qualquer run em que o usuário fale de lore, notas, organizar informações, lorebook, ficha, atributos, perícias, habilidades, magias, itens, equipamento, dano, cura, combate, iniciativa, NPC, monstro, inimigo, condição, dinheiro, compra, descanso, missão, tempo, teste de dado, lugares, viagem ou mapa.
+version: 0.13.0
 author: mvircs1
 tags: [agent-studio, rpg, lorebook, world-info, map]
 ---
@@ -48,6 +48,7 @@ Uma chamada com JSON inválido derruba a run inteira e a resposta se perde. Para
 | Causar dano, curar ou gastar mana | `sheet_resource` |
 | Criar um NPC, um monstro ou um grupo deles | `sheet_create` (com `threat` e `count`) |
 | Saber quem é mais forte (nível de poder) | o bloco `[Estado do jogo]` já traz; mude com `sheet_update` (`power`) |
+| Transformar alguém, voltar ao normal, liberar uma transformação | `transform` (só aparece se o usuário usa transformações) |
 | Reusar uma criatura que o usuário já tem, ou guardar uma | `bestiary` |
 | Entregar, vender ou saquear itens | `sheet_item` com `"action": "transfer"` |
 | Mudar atributos, perícias, papel, personalidade, notas ou vincular a lorebook | `sheet_update` |

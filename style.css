@@ -1877,8 +1877,119 @@ button.agst-template:hover {
     gap: 12px;
 }
 
-.agst-power > .agst-ability-grid {
+.agst-power-side {
     flex: 1 1 260px;
+    min-width: 0;
+}
+
+.agst-power-preview {
+    margin: 6px 0;
+    padding: 6px 10px;
+    border-left: 3px solid var(--agst-accent);
+    background: var(--agst-hover);
+}
+
+.agst-power-edge {
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr 42px;
+    align-items: center;
+    gap: 6px;
+    margin-bottom: 6px;
+}
+
+.agst-power-edge .text_pole {
+    width: 100%;
+    min-width: 0;
+    margin: 0;
+}
+
+/* Transformações */
+.agst-forms {
+    margin-top: 10px;
+}
+
+.agst-form-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.agst-form-chip {
+    padding: 6px 12px;
+    border: 1px solid var(--agst-border);
+    border-radius: 16px;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+}
+
+.agst-form-chip:hover {
+    background: var(--agst-hover);
+}
+
+.agst-form-chip span {
+    color: var(--agst-muted-color);
+}
+
+.agst-form-chip.is-on {
+    border-color: var(--agst-accent);
+    background: var(--agst-selected);
+    color: var(--agst-accent);
+}
+
+.agst-form-chip.is-locked {
+    border-style: dashed;
+    color: var(--agst-muted-color);
+}
+
+.agst-form-now {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 10px;
+    margin-top: 8px;
+}
+
+.agst-form-now label {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.agst-form-now .text_pole {
+    width: 90px;
+    margin: 0;
+}
+
+.agst-form-more {
+    margin: 10px 0;
+}
+
+.agst-form-more > summary {
+    padding: 4px 0;
+    cursor: pointer;
+}
+
+.agst-form-row {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding: 8px 0;
+    border-bottom: 1px solid var(--agst-border);
+}
+
+.agst-form-row > div {
+    flex: 1;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.agst-radar-base {
+    fill: none;
+    stroke: currentColor;
+    stroke-dasharray: 4 3;
+    stroke-opacity: 0.6;
 }
 
 .agst-power > .agst-power-bars,
@@ -1927,7 +2038,7 @@ button.agst-template:hover {
 }
 
 @media (max-width: 760px) {
-    .agst-power > .agst-ability-grid {
+    .agst-power .agst-ability-grid {
         grid-template-columns: 1fr 1fr;
     }
 

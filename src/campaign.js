@@ -386,6 +386,7 @@ export class CampaignService {
             // next: pula NPCs caídos (o jogador sempre tem a vez dele, mesmo a 0 de Vida)
             const standing = await this.standing();
             const expired = [];
+            const forms = { ended: [], paid: [] };
             const skipped = [];
             const canAct = entry => {
                 const status = standing.get(entry.sheetId);
@@ -398,7 +399,12 @@ export class CampaignService {
                     combat.round += 1;
                     // Nova rodada: condições com duração perdem 1 rodada.
                     const ids = combat.order.map(entry => entry.sheetId).filter(Boolean);
-                    if (ids.length) expired.push(...await this.system.tickConditions(ids, { runId }));
+                    if (ids.length) {
+                        expired.push(...await this.system.tickConditions(ids, { runId }));
+                        const round = await this.system.tickForms(ids, { runId });
+                        forms.ended.push(...round.ended);
+                        forms.paid.push(...round.paid);
+                    }
                 }
                 if (canAct(combat.order[combat.turn])) break;
                 skipped.push(combat.order[combat.turn].name);
@@ -411,7 +417,9 @@ export class CampaignService {
                 view.note = 'Every enemy is down: call combat {"action":"end"} if the fight is over.';
             }
             if (expired.length) view.conditions_ended = expired.map(item => `${item.condition} (${item.sheet})`);
-            view.read_this = `Round ${view.round}: now it is ${view.turn_of}'s turn.`;
+            if (forms.paid.length) view.transformation_upkeep = forms.paid;
+            if (forms.ended.length) view.transformations_ended = forms.ended.map(item => `${item.sheet} left ${item.form} (${item.reason})`);
+            view.read_this = `Round ${view.round}: now it is ${view.turn_of}'s turn.${forms.ended.length ? ` Narrate too: ${view.transformations_ended.join('; ')}.` : ''}`;
             return view;
         });
     }

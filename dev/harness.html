@@ -86,8 +86,20 @@
             training_levels: [{ name: "Treinado", bonus: 2 }], resources: [{ name: "Vida", default_max: 12 }, { name: "Fome", default_max: 10 }],
             stats: [{ name: "Defesa", base: 5, attribute: "Agilidade", is_defense: true }],
         });
+        const fakeForms = JSON.stringify({
+            transformations: [
+                { name: "Escamas de Dragão", total: "x3", description: "A pele endurece e brilha.", resource: "Mana", cost: 2, bonuses: [{ target: "Defesa", value: 2 }, { target: "Voo", value: 3 }] },
+                { name: "Dragão Desperto", total: "x12 +500", description: "Asas de fogo; a razão some aos poucos.", resource: "Mana", upkeep: 3, rounds: 4, min: 1000, after: { name: "Exausto", value: -2, rounds: 3 } },
+            ],
+        });
+        const fakePower = JSON.stringify({
+            name: "Selos", unit: "selos", view: "bars", total: "sum", description: "Cada selo aberto cobra sanidade.",
+            fields: [{ name: "Selos", max: 9 }], tiers: [{ name: "Marcado", min: 1 }, { name: "Possuído", min: 7 }],
+            transformations: [{ name: "Selo Aberto", total: "x2", description: "Marcas negras sobem pelo braço." }],
+        });
         const fakeReply = messages => {
             const system = messages[0]?.content ?? "";
+            if (system.startsWith("You design the power system")) return system.includes("Create the whole") ? fakePower : fakeForms;
             return system.startsWith("You create NPCs") ? fakeCreatures : system.startsWith("You design rules") ? fakeSystem : fakePlan;
         };
         window.__fillCalls = [];

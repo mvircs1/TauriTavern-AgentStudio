@@ -2,7 +2,9 @@
 // resposta para que nada inválido chegue às fichas. Usa a mesma chamada do Auto-preencher do mapa.
 
 import { attackCheckOf, parseRole, parseThreat, PROFILE_FIELDS, ROLES, THREATS } from './creature.js';
-import { changePower, formatPower, parsePowerNumber, powerInfo } from './power.js';
+import { changePower, formatPower, normalizePower, parsePowerNumber, powerInfo } from './power.js';
+import { normalizeForms } from './power-forms.js';
+import { parseEffect } from './power-number.js';
 import { definitionFromPlan } from './system-definition.js';
 import { findByName, ITEM_KINDS } from './system.js';
 
@@ -30,9 +32,9 @@ const SYSTEM_FORMAT = `Reply with ONLY one JSON object, no commentary, in this s
   "stats": [{ "name": "Defesa", "description": "...", "base": 10, "attribute": "attribute name or null", "is_defense": true }],
   "ability_fields": [{ "name": "Alcance", "description": "..." }],
   "body_slots": [{ "name": "Cabeça", "description": "..." }],
-  "power": { "name": "Poder de Luta", "unit": "PDL", "view": "number | chart | bars", "total": "sum | average | highest | none", "forms": true, "description": "how the narrator should use it", "fields": [{ "name": "...", "max": 5 }], "tiers": [{ "name": "...", "min": 0 }] }
+  "power": { "name": "Poder de Luta", "unit": "PDL", "view": "number | chart | bars", "total": "sum | average | highest | none", "forms": true, "description": "how the narrator should use it", "fields": [{ "name": "...", "max": 5 }], "tiers": [{ "name": "...", "min": 0 }], "transformations": [{ "name": "...", "total": "x50", "description": "..." }] }
 }
-"power" is optional: include it only if the user asks for a power rating or the setting has one (power levels, databook charts, ranks). "max": null means no limit; "chart" needs 3 or more fields; "forms" true if transformations multiply the power.
+"power" is optional: include it only if the user asks for a power rating or the setting has one (power levels, databook charts, ranks). "max": null means no limit; "chart" needs 3 or more fields; "forms" true if there are transformations; "total" of each one is how it changes the power: "x50", "+1000" or "+30%".
 Rules for "dice": countMode "attribute" rolls as many dice as the attribute value (then use attributeBonus "none" and attributes from 0 to 5); countMode "fixed" always rolls fixedCount dice. attributeBonus "modifier" adds (score - 10) / 2, "value" adds the score itself. naturalRule "auto" means a natural 20 always succeeds and a natural 1 always fails.
 The FIRST resource must be the life/health one. Exactly one stat has is_defense true (the difficulty to hit the character). default_score is the starting value of every attribute and must fit the dice. There are no levels or XP. Use 3 to 8 attributes, 8 to 30 skills, 3 or 4 training levels, 1 to 5 resources.`;
 
@@ -72,6 +74,85 @@ export function checkSystemPlan(plan) {
     const definition = definitionFromPlan(plan);
     if (!definition.resources.length) throw new Error('A resposta veio sem recursos (como Vida). Tente de novo.');
     return { name: String(plan.name ?? '').trim() || 'Sistema da IA', plan, definition };
+}
+
+// ---------- poder e transformações ----------
+
+const FORMS_FORMAT = `"transformations": [{
+    "name": "...",
+    "description": "what it looks like and what it does to the person, 1-2 sentences",
+    "total": "change to the total power: x50, +1000, +30%, x2 +500, or empty",
+    "values": { "value name": "+1" },
+    "variable": false,
+    "resource": "resource name or empty", "cost": 0, "upkeep": 0,
+    "rounds": 0,
+    "min": 0,
+    "bonuses": [{ "target": "skill, attribute or stat name, or checks for every check", "value": 2 }],
+    "after": { "name": "condition left when it ends, or empty", "value": -2, "rounds": 3 }
+  }]`;
+const FORMS_RULES = '"values" changes single values instead of the total (use it when values have a small scale, like 0 to 5). "variable" true only if the strength is chosen each time. "cost" is paid once, "upkeep" every combat round, "rounds" 0 means no limit, "min" is the base power it demands. Leave out what the user did not suggest: few forms need every field. Bonuses are small, from 1 to 5.';
+
+/** mode "forms": só transformações para o poder atual. mode "power": o sistema de poder inteiro. */
+export function buildPowerMessages({ definition, prompt, lore = '', mode }) {
+    const names = list => list.map(item => item.name).join(', ') || 'none';
+    const all = mode === 'power';
+    return messages(
+        `You design the power system of a role-play game: what measures how strong someone is, apart from attributes. ${all ? 'Create the whole power system the user asks for.' : 'Create the transformations the user asks for, for the existing power system.'} ${LANGUAGE}
+
+Reply with ONLY one JSON object, no commentary, in this shape:
+{
+  ${all ? `"name": "Poder de Luta", "unit": "PDL or empty", "view": "number | chart | bars", "total": "sum | average | highest | none",
+  "description": "how the narrator should use the difference of power, 1-3 sentences",
+  "fields": [{ "name": "...", "max": 5, "description": "..." }],
+  "tiers": [{ "name": "...", "min": 0 }],
+  ` : ''}${FORMS_FORMAT}
+}
+${all ? '"max": null means no limit; "chart" needs 3 or more fields; "tiers" name a total from "min" up. Use "transformations": [] if the idea has none.\n' : ''}${FORMS_RULES}`,
+        [
+            `# What the user wants\n${prompt}`,
+            `# Rules of the game\nResources: ${names(definition.resources)}\nAttributes: ${names(definition.attributes)}\nSkills: ${names(definition.skills)}\nStats: ${names(definition.stats)}`,
+            all || !definition.power.enabled ? null : `# Current power system\n${JSON.stringify(powerInfo(definition.power))}`,
+            lore ? `# World lore\n${lore}` : null,
+        ],
+    );
+}
+
+/** Limpa a resposta: o que não existe no sistema sai, e a prévia diz o que foi. */
+export function checkPowerPlan(plan, definition, mode) {
+    const all = mode === 'power';
+    const problems = [];
+    const source = all ? plan?.power ?? plan : definition.power;
+    const power = normalizePower({ ...source, enabled: true, formList: [], transformations: [] });
+    if (!power.fields.length) throw new Error('A resposta veio sem os valores do poder. Tente de novo.');
+    const checks = [...definition.skills, ...definition.attributes, ...definition.stats];
+    const list = Array.isArray(plan) ? plan : plan?.transformations ?? plan?.power?.transformations ?? plan?.forms ?? [];
+    const cleaned = (Array.isArray(list) ? list : []).filter(item => item?.name).map(item => {
+        const readable = (raw, where) => {
+            if (parseEffect(raw) !== undefined) return raw;
+            problems.push(`efeito "${raw}" de ${where}`);
+            return null;
+        };
+        return {
+            ...item,
+            id: undefined,
+            total: readable(item.total, item.name),
+            values: Object.fromEntries(Object.entries(item.values ?? {}).filter(([name, raw]) => {
+                const known = findByName(power.fields, name);
+                if (!known) problems.push(`valor "${name}" de ${item.name}`);
+                return known && readable(raw, `${item.name} (${name})`) !== null;
+            }).map(([name, raw]) => [findByName(power.fields, name).id, raw])),
+            resource: item.resource ? findByName(definition.resources, item.resource)?.name ?? '' : '',
+            bonuses: (Array.isArray(item.bonuses) ? item.bonuses : []).flatMap(bonus => {
+                if (/^(checks|all|todos)/i.test(String(bonus?.target ?? ''))) return [{ target: 'todos os testes', value: bonus.value }];
+                const target = findByName(checks, bonus?.target);
+                if (!target && bonus?.target) problems.push(`bônus em "${bonus.target}"`);
+                return target ? [{ target: target.name, value: bonus.value }] : [];
+            }),
+        };
+    });
+    const forms = normalizeForms(cleaned, power.fields, { prefix: 'f-' });
+    if (!all && !forms.length) throw new Error('A resposta veio sem transformações. Tente de novo.');
+    return { power, forms, problems: [...new Set(problems)] };
 }
 
 // ---------- NPCs e criaturas ----------

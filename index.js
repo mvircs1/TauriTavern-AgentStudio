@@ -128,7 +128,9 @@ async function init() {
     }
 
     if (bridge.isAvailable()) {
+        await system.getDefinition();
         await bridge.registerAll();
+        bridge.followRules(system);
         try {
             const synced = await bridge.syncStudioProfile();
             if (synced?.added) console.info(LOG_PREFIX, `${synced.added} ferramenta(s) nova(s) liberada(s) no Profile ${synced.displayName}.`);

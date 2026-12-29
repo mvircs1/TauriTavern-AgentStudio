@@ -35,7 +35,7 @@ Para receber uma versão nova, use o botão de **atualizar** da extensão em Ext
 
 ## Configuração (uma vez)
 
-1. Em **Extensões**, abra a seção **Agent Studio**. O status deve mostrar "42 de 42 ferramentas registradas no Agent".
+1. Em **Extensões**, abra a seção **Agent Studio**. O status deve mostrar "43 de 43 ferramentas registradas no Agent".
 2. Em **Profile do Agent**, deixe selecionado **Agent Studio Writer (cópia do default-writer)** e toque em **Liberar ferramentas**.
    - O modelo só enxerga as ferramentas que estão liberadas no Profile ativo. O `default-writer` não pode ser editado, por isso o plugin cria uma cópia dele já com as ferramentas.
    - Se você já tem um Profile próprio, escolha ele na lista e libere as ferramentas nele.
@@ -139,27 +139,42 @@ Escolha um ponto de partida e mude o que quiser:
 - **Nível de luta (PDL)**: um número sem limite, com transformações que multiplicam. Estilo Dragon Ball.
 - **Gráfico de 0 a 5**: oito valores num gráfico de radar, com total. Estilo Naruto.
 - **Magia + Força + Espírito**: três valores que se somam. Estilo Nanatsu no Taizai.
-- **Ranques E a S** ou **Do zero**.
+- **Seis categorias de energia** (Hunter × Hunter), **Recompensa pela cabeça** (One Piece), **Reinos de cultivo** (xianxia) e **Ranques E a S**.
+- **Criar com IA**: você descreve como o poder funciona no seu mundo.
+- **Do zero**.
 
 O que dá para personalizar:
 
 - **Nome e unidade** (Poder de Luta, PDL, ki…).
-- **Valores**: quantos quiser (até 16), cada um com nome, descrição e máximo. Sem máximo, não há limite.
+- **Valores**: quantos quiser (até 30), cada um com nome, descrição e máximo. Sem máximo, não há limite.
 - **Mostrar como** número, gráfico de radar (3 valores ou mais) ou barras.
 - **Poder total**: soma, média, o maior deles ou sem total.
 - **Níveis**: um nome a partir de um total, como Elite a partir de 10.000.
-- **Transformações**: uma forma com multiplicador na ficha (Super Saiyajin ×50).
+- **Transformações**: quantas você quiser, com qualquer efeito (veja abaixo).
+- **Peso nos dados** (opcional): quem é bem mais forte ganha bônus no teste e no dano contra o alvo, e o mais fraco sofre o contrário. Os degraus são seus: por exemplo, 3 vezes mais forte dá +5 e dano ×1,5.
 - **Como a IA deve usar**: um texto seu, por exemplo "quem tem o dobro do poder vence quase sempre".
 
-Você preenche o poder na ficha (aceita `9.000`, `9k` e `1,5 milhão`), ou a IA preenche. A sub-aba compara todos do chat, e o poder também aparece nos cartões da aba NPCs e no combate.
+Você preenche o poder na ficha (aceita `9.000`, `9k` e `1,5 milhão`, e também `+500`, `+10%` e `x2` para mudar o atual), ou a IA preenche. Em **Aparenta ter** você põe quanto o personagem mostra quando esconde o poder: a IA sabe o real, mas os outros reagem ao aparente. A sub-aba compara todos do chat, e o poder também aparece nos cartões da aba NPCs e no combate.
 
 **O que a IA vê**, junto do estado do jogo:
 
 ```
 Poder de Luta (poder real, do mais forte ao mais fraco): Aria 24000 PDL [Elite] (Kaioken ×3, base 8000); Vegeta 18000 PDL [Elite]
+Transformações (ative com transform): para todos: Kaioken ×2 (variável), Super Saiyajin ×50; Aria: Forma Demoníaca ×7,5
 ```
 
-Dá para tirar essa linha do prompt em "A IA sempre vê o poder de quem está no chat". O sistema de poder faz parte do sistema salvo: troca, duplica e exporta junto. O poder não muda os dados sozinho; quem pesa a diferença é a IA, seguindo o seu texto.
+Dá para tirar essa linha do prompt em "A IA sempre vê o poder de quem está no chat". O sistema de poder faz parte do sistema salvo: troca, duplica e exporta junto. Sem o **Peso nos dados** ligado, o poder não muda as rolagens: quem pesa a diferença é a IA, seguindo o seu texto.
+
+### Transformações
+
+Na sub-aba Poder, em **Transformações**, toque em **Nova** (ou **Com IA**). Cada uma tem:
+
+- **Efeito**: qualquer número. `×7,5` multiplica, `+1000` soma, `+30%` aumenta, `÷2` enfraquece, e dá para juntar (`x2 +500`). Com vários valores, ela também pode mudar só alguns, como Ninjutsu +1, até acima do máximo da escala. A janela mostra o resultado enquanto você digita.
+- **Efeito variável** (opcional): escolhido a cada uso, como Kaioken ×2, ×3 ou ×10.
+- **Custo e limites** (opcional): recurso gasto ao ativar e por rodada, duração em rodadas e poder base mínimo.
+- **Bônus e consequência** (opcional): `Defesa +2, todos os testes +1` enquanto ativa, e uma condição ao terminar, como Exausto −2 por 3 rodadas.
+
+Elas viram botões na ficha: um toque liga, outro desliga. O **+** da ficha cria uma que é **só daquele personagem**. As opções da lista deixam somar várias ao mesmo tempo, exigir que cada personagem libere antes de usar, e impedir que a IA invente novas. A IA usa a ferramenta `transform`, que cobra o custo e respeita essas regras; ela só fica ligada quando o sistema tem transformações.
 
 ## NPCs, monstros e bestiário
 
@@ -332,7 +347,8 @@ O mapa começa vazio e **não há local inicial**: a IA cria os lugares quando a
 | `sheet_read` | Lê uma ficha completa, com modificadores, totais e habilidades |
 | `sheet_create` | Cria a ficha de um NPC ou monstro (papel, ameaça, personalidade, segredo, habilidades, itens), ou um grupo de iguais, e pode vincular a um lorebook |
 | `bestiary` | Lista, lê, traz para o chat, guarda ou remove criaturas do bestiário |
-| `sheet_update` | Muda valores, poder e transformação, papel, ameaça, personalidade, bônus de estatística, notas e nome, ou vincula e desvincula a ficha de um lorebook |
+| `sheet_update` | Muda valores, poder (real e aparente), papel, ameaça, personalidade, bônus de estatística, notas e nome, ou vincula e desvincula a ficha de um lorebook |
+| `transform` | Põe um personagem numa transformação, tira dela ou libera uma, com custo, duração e bônus. Só fica ligada se o seu sistema usa transformações |
 | `sheet_resource` | Dano, cura ou gasto de Vida, Mana etc. |
 | `sheet_ability` | Cria, edita ou remove uma habilidade de uma ficha |
 | `sheet_item` | Cria itens (arma com ataque e dano, armadura, consumível com efeito, valor), equipa, guarda na mochila, consome, remove ou passa para outra ficha (presente, venda, saque) |
@@ -392,7 +408,7 @@ Desde a 0.12.1 as ferramentas do plugin pedem textos curtos no lugar de listas a
 
 ## Desenvolvimento
 
-- `node --test "dev/*.test.mjs"` roda os testes da lógica: estúdio, lorebooks, backups, registro das ferramentas, sistemas salvos, fichas, sistema de poder, formatos dos argumentos, NPCs e bestiário, condições, mapa, campanha, swipes e Skill. Eles usam simulações do SillyTavern e da API do TauriTavern 2.4.0.
+- `node --test "dev/*.test.mjs"` roda os testes da lógica: estúdio, lorebooks, backups, registro das ferramentas, sistemas salvos, fichas, sistema de poder, transformações, formatos dos argumentos, NPCs e bestiário, condições, mapa, campanha, swipes e Skill. Eles usam simulações do SillyTavern e da API do TauriTavern 2.4.0.
 - Ao mudar ferramentas, atualize o `skill/agent-studio/SKILL.md` e a `version` dele. O teste da Skill falha se alguma ferramenta não estiver citada lá.
 - `dev/harness.html` é uma página de teste da interface fora do app. Para usar, sirva a pasta do projeto (por exemplo `python -m http.server`) e abra `/dev/harness.html`.
 - `docs/` guarda as anotações da pesquisa sobre o TauriTavern e o modo Agent.

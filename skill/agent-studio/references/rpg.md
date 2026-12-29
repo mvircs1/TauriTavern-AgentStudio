@@ -131,11 +131,24 @@ Alguns usuários ligam um **sistema de poder**: um número (PDL), um gráfico (v
 ```json
 { "sheet": "Vegeta", "power": "18000" }
 { "sheet": "Mira", "power": "Ninjutsu 4, Taijutsu 3.5" }
-{ "sheet": "Aria", "power_form": "Kaioken", "power_multiplier": 3 }
-{ "sheet": "Aria", "power_form": "base" }
+{ "sheet": "Aria", "power": "+10%" }
+{ "sheet": "Aria", "power_shown": "5" }
 ```
 
-Transformação **multiplica** o total: não some à mão nem mude o valor base. Volte para `"base"` quando ela acabar.
+`+500`, `+10%` e `Ninjutsu +1` mudam o valor atual: bom para treino e superação. `power_shown` é quanto a pessoa **aparenta** ter quando esconde o poder (`"none"` para de esconder): os outros personagens reagem ao aparente, e só você sabe o real.
+
+**Transformações** (`transform`): o usuário cria as dele; a lista está no `[Estado do jogo]`. A ferramenta aplica poder, bônus, custo e duração. **Não multiplique nada à mão.**
+
+```json
+{ "sheet": "Aria", "form": "Kaioken", "effect": "x3" }
+{ "sheet": "Aria", "form": "base" }
+{ "sheet": "Aria", "form": "Fúria do Dragão", "action": "unlock" }
+```
+
+- `effect` só serve para uma transformação marcada `variável`, ou para uma que ainda não existe: aí ela fica guardada como só daquele personagem. Faça isso apenas em momentos marcantes.
+- Se a ferramenta recusar (sem recurso, não liberada, poder base baixo), a tentativa falhou: narre assim.
+- No combate, o custo por rodada e a duração andam com `combat {"action": "next"}`; o resultado avisa quem voltou ao normal.
+- Se `system_info` mostrar `power_in_rolls`, a diferença de poder **já entra** nos testes e no dano contra um alvo com ficha. Não some de novo.
 
 ### Habilidades (magias, poderes, técnicas)
 
