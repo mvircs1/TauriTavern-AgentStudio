@@ -5,6 +5,7 @@ import { ROLES, THREATS } from './creature.js';
 import { buildCreatureMessages, creaturesFromPlan, creatureSummary } from './generate.js';
 import { powerText } from './power.js';
 import { bodyText, normalizeBody } from './looks.js';
+import { lookFields, lookNames } from './sheet-marks.js';
 import { openModal } from './ui.js';
 import { escapeHtml } from './util.js';
 
@@ -41,7 +42,10 @@ export function openCreatureForm({ system, bestiary, destination = 'chat', hasCh
             </div>
             <p class="agst-muted">A ameaça preenche atributos, Vida, defesa e um ataque, equilibrados para o seu sistema. Tudo é editável depois.</p>
             <label class="agst-field">Tags <input type="text" class="text_pole" data-creature="tags" maxlength="400" placeholder="Konoha, Genin… (opcional)"></label>
-            <label class="agst-field">Aparência <textarea class="text_pole" data-creature="body" rows="3" placeholder="Uma parte por linha:&#10;Cabelo, cor azul, 50cm&#10;Olhos, verdes"></textarea></label>
+            <div class="agst-sys-section-head"><h5>Aparência</h5><span class="agst-spacer"></span>
+                <button type="button" class="agst-icon-button" data-modal="look-new" title="Nova parte da aparência"><i class="fa-solid fa-plus"></i></button></div>
+            ${lookNames()}
+            <div class="agst-look-rows" data-role="looks"><p class="agst-muted">Toque em + para descrever cabelo, olhos, roupa…</p></div>
             <label class="agst-field">Personalidade <textarea class="text_pole" data-creature="personality" rows="2"></textarea></label>
             <label class="agst-field">O que quer <input type="text" class="text_pole" data-creature="goal" maxlength="600"></label>
             <label class="agst-field">Segredo <span class="agst-muted">(só o narrador sabe)</span> <textarea class="text_pole" data-creature="secret" rows="2"></textarea></label>
@@ -53,10 +57,33 @@ export function openCreatureForm({ system, bestiary, destination = 'chat', hasCh
             const select = modal.body.querySelector('[data-creature="destination"]');
             const sync = () => { modal.body.querySelector('[data-role="count-field"]').hidden = select.value !== 'chat'; };
             select.addEventListener('change', sync);
+            modal.body.addEventListener('keydown', event => {
+                if (event.key !== 'Enter' || event.isComposing || !event.target.matches('[data-look="name"]')) return;
+                event.preventDefault();
+                event.target.closest('.agst-look-form').querySelector('[data-look="description"]').focus();
+            });
             sync();
         },
         onAction: async (action, button, modal) => {
+            if (action === 'look-new') {
+                const row = document.createElement('div');
+                row.className = 'agst-sys-form agst-look-form';
+                row.innerHTML = `${lookFields()}<div class="agst-sys-form-actions"><span class="agst-spacer"></span><button type="button" class="agst-icon-button" data-modal="look-remove" title="Tirar esta parte"><i class="fa-solid fa-trash-can"></i></button></div>`;
+                modal.body.querySelector('[data-role="looks"]').append(row);
+                row.querySelector('[data-look="name"]').focus();
+                return;
+            }
+            if (action === 'look-remove') {
+                button.closest('.agst-look-form').remove();
+                return;
+            }
             const input = Object.fromEntries([...modal.body.querySelectorAll('[data-creature]')].map(field => [field.dataset.creature, field.value]));
+            const looks = [...modal.body.querySelectorAll('.agst-look-form')].map(row => Object.fromEntries([...row.querySelectorAll('[data-look]')].map(field => [field.dataset.look, field.value])));
+            if (looks.some(part => !part.name.trim() && part.description.trim())) {
+                toastr.info('Uma parte da aparência está sem nome.');
+                return;
+            }
+            input.body = looks.filter(part => part.name.trim());
             if (!input.name.trim()) {
                 toastr.info('Escreva o nome.');
                 return;

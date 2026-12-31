@@ -115,7 +115,7 @@ A IA lê as descrições, então descreva cada item do jeito que você quer que 
 - **Jogador**: uma ficha por personagem (card), compartilhada entre os chats dele. O nome inicial é o da sua persona.
 - **NPCs e monstros**: ficam no chat em que foram criados. Viajam junto com branches e exportações do chat. Têm uma aba só para eles, explicada abaixo.
 - **Quem é**: descrição, personalidade e objetivo, também para o jogador. **Trazer da persona** (ou do lorebook, ou do card) copia o texto que você já tem.
-- **Aparência**: toque no ➕ e escreva `Cabelo, cor azul, 50cm`. A primeira palavra vira a parte e o resto são os detalhes. Vale qualquer parte, há sugestões para tocar (Olhos, Altura, Roupa…), e nome e detalhes continuam editáveis. **Montar as partes a partir do texto** usa a IA para separar uma descrição que você já tem. A IA vê a aparência de quem está em cena, e também pode mudá-la quando a história mudar (um corte de cabelo, uma cicatriz).
+- **Aparência**: toque no ➕, escreva a **Parte** (Cabelo, Olhos, Roupa, o que quiser) e a **Descrição**, e salve. Cada parte vira um cartão; toque nele para editar ou excluir. Se você já tem uma descrição pronta, **Separar o texto em partes com IA** monta os cartões, com prévia. A IA vê a aparência de quem está em cena, e também pode mudá-la quando a história mudar (um corte de cabelo, uma cicatriz).
 - **Tags**: marcas rápidas logo abaixo do nome, como `Konoha` ou `Genin`. Digite e tecle Enter; várias de uma vez, separadas por vírgula.
 - **Características**: nome e valores, como `Afinidades: Elétrico, Vento`. As que você criou nas Regras aparecem em toda ficha, e o ➕ cria uma só daquela.
 - **Mexer com IA**: descreva o que quer ("deixe com cara de ninja médico de Konoha, fraco de perto") e a IA propõe as mudanças. Você vê o antes e o depois de cada uma, desmarca o que não quer e aplica. Serve para mudar só o que pediu, completar o que está vazio ou refazer a ficha toda. Pode ler a sua persona, lorebooks e as últimas mensagens do chat. **Desfazer IA** volta a ficha ao que era.
@@ -199,7 +199,7 @@ A aba **NPCs** tem duas partes.
 **Criar um NPC** pede só o nome. O resto ajuda:
 
 - **Ameaça** (fraco, comum, forte, elite, chefe) preenche atributos, Vida, defesa e um ataque equilibrados para o seu sistema: "forte" vira atributo 14 no estilo D&D e 2 dados no estilo Ordem. Trocar a ameaça depois refaz esses números.
-- **Quem é**: tipo, aparência (uma parte por linha), personalidade, o que quer e um **segredo** que só o narrador sabe. A IA lê isso para interpretar.
+- **Quem é**: tipo, aparência em partes, personalidade, o que quer e um **segredo** que só o narrador sabe. A IA lê isso para interpretar.
 - **Ataques naturais** (garras, presas) ficam separados do equipamento e não são saqueados.
 
 **Criar com IA**: descreva ("3 moradores suspeitos de uma vila de pescadores"), escolha lorebooks de contexto e o modelo, e marque na prévia quem você quer criar, no chat ou no bestiário. A IA usa só os nomes das suas regras.

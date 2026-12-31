@@ -170,7 +170,7 @@ const CREATURE_FORMAT = `Reply with ONLY one JSON object, no commentary, in this
       "threat": "weak | common | strong | elite | boss",
       "type": "short type: ferreiro, goblin batedor, lobo",
       "appearance": "overall look, 1 sentence",
-      "body": [{ "name": "Cabelo, Olhos, Altura, Roupa...", "details": ["azul", "50 cm"] }],
+      "body": [{ "name": "Cabelo", "description": "what it looks like, one short sentence" }],
       "personality": "how they act and speak, 1-2 sentences",
       "goal": "what they want",
       "secret": "hidden truth only the narrator knows (or empty)",

@@ -20,7 +20,7 @@ export const PLAN_MODES = Object.freeze({
 const FORMAT = `Reply with ONLY one JSON object, no commentary. Include ONLY the keys that change:
 {
   "name": "...", "type": "short type: ninja, ferreiro", "description": "who they are", "appearance": "...", "personality": "...", "goal": "...", "notes": "...",
-  "body": [{ "name": "Cabelo", "details": ["the full list of details after the change: azul, 50 cm"] }],
+  "body": [{ "name": "Cabelo", "description": "the full description of this part after the change" }],
   "tags": ["the full list of tags after the change"],
   "traits": [{ "name": "Afinidades", "values": ["the full list of values after the change"] }],
   "attributes": [{ "name": "attribute name", "score": 0 }],
@@ -98,7 +98,7 @@ function splitPlan(plan, definition, sheet) {
         if (text && !(key === 'secret' && sheet.kind === 'player') && !(key === 'attitude' && sheet.kind === 'player')) changes.push({ title, data: { [key]: text } });
     }
     for (const entry of Array.isArray(plan.body) || !plan.body ? plan.body ?? [] : readBody(plan.body)) {
-        for (const part of readBody([entry])) changes.push({ title: String(part.name), data: { body: [{ name: part.name, details: isRemove(entry) ? 'none' : splitList(part.details) }] } });
+        for (const part of readBody([entry])) changes.push({ title: String(part.name), data: { body: [{ name: part.name, description: isRemove(entry) ? 'none' : part.description }] } });
     }
     if (plan.tags !== undefined && plan.tags !== null) changes.push({ title: 'Tags', data: { tags: splitList(plan.tags) } });
     for (const trait of toList(plan.traits, 'values')) {
@@ -205,7 +205,7 @@ function snapshotOf(view) {
     for (const key of ['type', 'description', 'appearance', 'personality', 'goal', 'secret']) row(key, TEXTS[key], view.profile[key]);
     row('attitude', TEXTS.attitude, view.attitude);
     row('notes', TEXTS.notes, view.notes);
-    for (const part of view.body) row(`body:${normalizeName(part.name)}`, part.name, part.details.join(', '));
+    for (const part of view.body) row(`body:${normalizeName(part.name)}`, part.name, part.description);
     row('tags', 'Tags', view.tags.join(', '));
     for (const trait of view.traits) row(`trait:${normalizeName(trait.name)}`, trait.name, trait.values.join(', '));
     for (const item of view.attributes) row(`attribute:${item.id}`, item.name, item.score);

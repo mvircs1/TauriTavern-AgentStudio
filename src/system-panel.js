@@ -8,7 +8,7 @@ import { formatEffect } from './power-number.js';
 import { morph } from './morph.js';
 import { powerTabHtml, readPowerForm, sheetPowerHtml } from './power-panel.js';
 import { findAbout, openSheetAssistant } from './sheet-dialogs.js';
-import { addToBody } from './looks.js';
+import { findPart } from './looks.js';
 import { looksHtml, tagsHtml, traitsHtml } from './sheet-marks.js';
 import { exportSystem, importSystem, openNewSystem, openRest, openSystemGenerator } from './system-dialogs.js';
 import { abbreviation, ATTITUDES, formatModifier, ITEM_KINDS, itemLabel, KINDS } from './system.js';
@@ -44,7 +44,7 @@ const PROFILE_LABELS = {
     secret: ['Segredo', 'Só o narrador sabe; a IA não conta direto'],
 };
 const RESOURCE_COLORS = ['#d9534f', '#4a90d9', '#e0a35d', '#6fbf73', '#a77bd9'];
-/** Botões que mudam uma lista da ficha (aparência, tags, características): antes, termina a edição em curso. */
+/** Botões que mudam uma lista da ficha (tags, características, partes da aparência): antes, termina a edição em curso. */
 const LIST_ACTIONS = /^(look-|tag-|trait-(delete|option)$)/;
 const FOCUS_KEYS = ['sheetField', 'id', 'res', 'form', 'role', 'dice', 'profile', 'power', 'index'];
 
@@ -59,8 +59,8 @@ export class SystemView {
         this.targetId = '';
         this.profileOpen = false;
         this.looksOpen = false;
-        /** O que já está escrito no campo de nova parte da aparência. */
-        this.lookDraft = '';
+        /** Parte da aparência em edição: { index: número|'new'|'general', name, description }, com o que já foi digitado. */
+        this.lookForm = null;
         this.lore = lore;
         this.activity = activity;
         this.container = container;
@@ -93,7 +93,16 @@ export class SystemView {
         this.container.addEventListener('click', event => this.onClick(event));
         /** Campos com algo digitado que ainda não foi gravado. */
         this.typing = new WeakSet();
-        this.container.addEventListener('input', event => this.typing.add(event.target));
+        this.container.addEventListener('input', event => {
+            this.typing.add(event.target);
+            if (this.lookForm && event.target.dataset.look) this.lookForm[event.target.dataset.look] = event.target.value;
+        });
+        this.container.addEventListener('keydown', event => {
+            // Enter no nome da parte passa para a descrição.
+            if (event.key !== 'Enter' || event.isComposing || !event.target.matches('[data-look="name"]')) return;
+            event.preventDefault();
+            this.focusLook('description');
+        });
         this.container.addEventListener('change', event => {
             this.typing.delete(event.target);
             this.changing = this.onChange(event);
@@ -130,7 +139,7 @@ export class SystemView {
         this.editingAbility = null;
         this.editingItem = null;
         this.addingTrait = false;
-        this.lookDraft = '';
+        this.lookForm = null;
     }
 
     isTyping() {
@@ -140,7 +149,7 @@ export class SystemView {
 
     /** Atualização vinda de fora (ex.: a IA mudou a Vida). Não atrapalha quem está digitando. */
     refresh() {
-        if (this.isTyping() || this.editing || this.editingAbility || this.editingItem || this.addingTrait) {
+        if (this.isTyping() || this.editing || this.editingAbility || this.editingItem || this.addingTrait || this.lookForm) {
             this.pendingRefresh = true;
             return;
         }
@@ -659,7 +668,7 @@ export class SystemView {
                         ${this.beforeAi?.id === selected.id ? '<button type="button" class="menu_button menu_button_icon" data-sys-action="sheet-ai-undo" title="A ficha volta a ser o que era antes da IA mexer"><i class="fa-solid fa-rotate-left"></i><span>Desfazer IA</span></button>' : ''}
                     </div>
                     ${this.profileHtml(selected)}
-                    ${looksHtml(selected, { open: this.looksOpen, draft: this.lookDraft, known: sheets.flatMap(sheet => sheet.body.map(part => part.name)) })}
+                    ${looksHtml(selected, { open: this.looksOpen, form: this.lookForm, known: sheets.flatMap(sheet => sheet.body.map(part => part.name)) })}
                     <div class="agst-sheet-extra">
                         <label class="agst-money" title="Dinheiro (${escapeHtml(selected.currency)})"><i class="fa-solid fa-coins"></i>
                             <input type="number" class="text_pole agst-number" data-sheet-field="money" min="0" value="${selected.money}" aria-label="${escapeHtml(selected.currency)}">
@@ -721,17 +730,52 @@ export class SystemView {
         return this.data.sheets.find(sheet => sheet.id === this.selectedId)?.body ?? [];
     }
 
-    focusLookInput() {
-        const input = this.body.querySelector('[data-sheet-field="body-add"]');
+    /** Abre o formulário de uma parte: 'new', 'general' ou a posição dela. */
+    async openLook(index) {
+        const { profile, body } = this.data.sheets.find(sheet => sheet.id === this.selectedId);
+        this.looksOpen = true;
+        this.lookForm = index === 'new' ? { index, name: '', description: '' }
+            : index === 'general' ? { index, name: 'No geral', description: profile.appearance }
+                : { index: Number(index), ...body[Number(index)] };
+        await this.render();
+        this.focusLook(index === 'new' ? 'name' : 'description');
+    }
+
+    focusLook(field) {
+        const input = this.body.querySelector(`[data-look="${field}"]`);
         input?.focus();
         input?.setSelectionRange(input.value.length, input.value.length);
     }
 
-    async addLook(text) {
-        // "Olhos, " sem detalhe é uma sugestão tocada e abandonada, não uma parte.
-        if (!text.trim() || /[,:]\s*$/.test(text)) return;
-        this.lookDraft = '';
-        await this.system.updateSheet(this.selectedId, { bodyList: addToBody(this.bodyOfSelected(), text) });
+    async saveLook() {
+        const { index, name, description } = this.lookForm;
+        if (index === 'general') {
+            await this.system.updateSheet(this.selectedId, { appearance: description });
+        } else {
+            const body = this.bodyOfSelected();
+            if (!name.trim()) {
+                toastr.info('Escreva qual é a parte, como Cabelo ou Olhos.');
+                this.focusLook('name');
+                return;
+            }
+            const same = findPart(body, name);
+            if (same >= 0 && same !== index) {
+                toastr.info(`Esta ficha já tem "${body[same].name}". Toque nela para mudar a descrição.`);
+                this.focusLook('name');
+                return;
+            }
+            const part = { name, description };
+            await this.system.updateSheet(this.selectedId, { bodyList: index === 'new' ? [...body, part] : body.map((old, position) => (position === index ? part : old)) });
+        }
+        this.lookForm = null;
+        await this.render();
+    }
+
+    async deleteLook() {
+        const { index, name } = this.lookForm;
+        if (!(await confirmDialog(`Excluir ${name.trim() || 'esta parte'}?`, 'A descrição desta parte sai da ficha.'))) return;
+        await this.system.updateSheet(this.selectedId, index === 'general' ? { appearance: '' } : { bodyList: this.bodyOfSelected().filter((part, position) => position !== index) });
+        this.lookForm = null;
         await this.render();
     }
 
@@ -1221,20 +1265,20 @@ export class SystemView {
                     await this.openAssistant('Monte a aparência em partes (cabelo, olhos, altura, corpo, roupa, marcas…) com o que os textos da ficha já dizem. Não invente nada e não mude mais nada.');
                     break;
                 case 'look-new':
-                case 'look-idea':
-                    this.looksOpen = true;
-                    this.lookDraft = action === 'look-idea' ? `${button.dataset.name}, ` : '';
-                    await this.render();
-                    this.focusLookInput();
+                    await this.openLook('new');
                     break;
-                case 'look-add':
-                    // O que estava escrito já foi gravado ao sair do campo; sobra o caso de uma sugestão sem detalhe.
-                    await this.addLook(this.body.querySelector('[data-sheet-field="body-add"]').value.replace(/[,:]\s*$/, ''));
-                    this.focusLookInput();
+                case 'look-edit':
+                    await this.openLook(button.dataset.index === 'general' ? 'general' : Number(button.dataset.index));
+                    break;
+                case 'look-save':
+                    await this.saveLook();
+                    break;
+                case 'look-cancel':
+                    this.lookForm = null;
+                    await this.render();
                     break;
                 case 'look-delete':
-                    await this.system.updateSheet(this.selectedId, { bodyList: this.bodyOfSelected().filter((part, index) => index !== Number(button.dataset.index)) });
-                    await this.render();
+                    await this.deleteLook();
                     break;
                 case 'sheet-ai-undo': {
                     const changedSince = this.data.sheets.find(sheet => sheet.id === this.selectedId)?.updatedAt !== this.afterAiStamp;
@@ -1530,16 +1574,6 @@ export class SystemView {
             if (!field) return;
             const { id, res } = target.dataset;
             const value = target.value;
-            if (field === 'body-add') {
-                await this.addLook(value);
-                return;
-            }
-            if (field === 'body-name' || field === 'body-details') {
-                const key = field === 'body-name' ? 'name' : 'details';
-                await this.system.updateSheet(this.selectedId, { bodyList: this.bodyOfSelected().map((part, index) => (index === Number(target.dataset.index) && (key === 'details' || value.trim()) ? { ...part, [key]: value } : part)) });
-                await this.render();
-                return;
-            }
             if (field === 'threat' && value
                 && !(await confirmDialog('Trocar a ameaça?', 'Atributos, perícias treinadas, Vida e defesa desta ficha são refeitos para o novo nível. Itens, habilidades e textos continuam.'))) {
                 await this.render();

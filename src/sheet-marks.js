@@ -1,6 +1,6 @@
 // Tags e características na ficha: o HTML (os cliques são tratados em system-panel.js).
 
-import { bodyText, COMMON_PARTS, MAX_PARTS } from './looks.js';
+import { COMMON_PARTS, MAX_DESCRIPTION, MAX_NAME, MAX_PARTS } from './looks.js';
 import { escapeHtml, foldText } from './util.js';
 
 const icon = (action, name, title, data = '') => `<button type="button" class="agst-icon-button" data-sys-action="${action}"${data} title="${title}"><i class="fa-solid ${name}"></i></button>`;
@@ -53,40 +53,73 @@ export function tagBadges(sheet, max = 6) {
     return sheet.tags.slice(0, max).map(tag => `<button type="button" class="agst-badge agst-tag-badge" data-npc-action="filter-tag" data-tag="${escapeHtml(tag)}" title="Mostrar quem tem ${escapeHtml(tag)}">${escapeHtml(tag)}</button>`).join('');
 }
 
+/** Um ícone para cada parte conhecida; as outras usam o último. */
+const LOOK_ICONS = [
+    [/^(cabelo|franja|barba|bigode|penteado)/, 'fa-scissors'], [/^(olho|olhar|visao)/, 'fa-eye'], [/^(altura|tamanho|estatura)/, 'fa-ruler-vertical'],
+    [/^(corpo|fisico|porte|postura|peso|musculo)/, 'fa-person'], [/^(rosto|face|boca|sorriso|labio|nariz|expressao)/, 'fa-face-smile'], [/^pele/, 'fa-droplet'],
+    [/^(roupa|traje|uniforme|armadura|capa|vestido|camisa|manto)/, 'fa-shirt'], [/^(calcado|bota|sapato|pe$|pes$|perna)/, 'fa-shoe-prints'], [/^(mao|braco|dedo|unha|garra)/, 'fa-hand'],
+    [/^(marca|cicatriz|tatuagem|sarda|pinta|selo)/, 'fa-fingerprint'], [/^(acessorio|joia|anel|colar|brinco|bandana|oculos)/, 'fa-gem'], [/^(voz|fala|sotaque)/, 'fa-microphone'],
+    [/^(cheiro|perfume)/, 'fa-spray-can-sparkles'], [/^(aura|energia|chakra)/, 'fa-wand-sparkles'], [/^(chifre|asa|cauda|rabo|orelha|presa)/, 'fa-paw'], [/./, 'fa-user-pen'],
+];
+const lookIcon = name => LOOK_ICONS.find(([pattern]) => pattern.test(foldText(name)))?.[1] ?? 'fa-user-pen';
+
+/** Os dois campos de uma parte. Usado na ficha e na janela de novo NPC. */
+export function lookFields({ name = '', description = '' } = {}, { fixedName = false } = {}) {
+    return `
+        <label class="agst-look-field"><span>Parte</span>
+            <input type="text" class="text_pole" data-look="name" maxlength="${MAX_NAME}" list="agst-look-names" enterkeyhint="next" autocomplete="off" placeholder="Cabelo" value="${escapeHtml(name)}"${fixedName ? ' disabled' : ''}>
+        </label>
+        <label class="agst-look-field"><span>Descrição</span>
+            <textarea class="text_pole" data-look="description" rows="3" maxlength="${MAX_DESCRIPTION}" placeholder="Azul-escuro, 50cm, quase sempre preso num rabo de cavalo">${escapeHtml(description)}</textarea>
+        </label>`;
+}
+
+/** Sugestões de nome para o campo Parte, sem as que a ficha já tem. */
+export function lookNames(known = [], mine = []) {
+    const seen = new Set(mine.map(foldText));
+    const names = [...COMMON_PARTS, ...known].filter(name => !seen.has(foldText(name)) && seen.add(foldText(name)));
+    return `<datalist id="agst-look-names">${names.slice(0, 40).map(name => `<option value="${escapeHtml(name)}"></option>`).join('')}</datalist>`;
+}
+
 /**
- * Aparência: "Cabelo, cor azul, 50cm" no campo do + vira uma parte com detalhes. Fechada, mostra um resumo.
- * @param {{ open?: boolean, draft?: string, known?: string[] }} [options] draft: texto já no campo; known: partes usadas em outras fichas
+ * Aparência: um cartão por parte. O + abre o formulário; tocar num cartão edita ali mesmo.
+ * @param {{ open?: boolean, form?: { index: number|'new'|'general', name: string, description: string }|null, known?: string[] }} [options]
+ *   known: partes usadas em outras fichas, como sugestão
  */
-export function looksHtml(sheet, { open = false, draft = '', known = [] } = {}) {
+export function looksHtml(sheet, { open = false, form = null, known = [] } = {}) {
     const { appearance, description } = sheet.profile;
-    const mine = new Set(sheet.body.map(part => foldText(part.name)));
-    const seen = new Set();
-    const ideas = [...COMMON_PARTS, ...known].filter(name => {
-        const key = foldText(name);
-        return !mine.has(key) && !seen.has(key) && seen.add(key);
-    }).slice(0, 18);
-    const row = (part, index) => `
-        <div class="agst-look">
-            <input type="text" class="text_pole agst-look-name" data-sheet-field="body-name" data-index="${index}" maxlength="60" aria-label="Parte" value="${escapeHtml(part.name)}">
-            <input type="text" class="text_pole" data-sheet-field="body-details" data-index="${index}" maxlength="2000" placeholder="cor, tamanho, formato…" aria-label="Detalhes de ${escapeHtml(part.name)}" value="${escapeHtml(part.details.join(', '))}">
-            ${icon('look-delete', 'fa-trash-can', `Excluir ${escapeHtml(part.name)}`, ` data-index="${index}"`)}
+    const card = (index, name, text, iconName) => `
+        <button type="button" class="agst-look-card" data-sys-action="look-edit" data-index="${index}" title="Editar ${escapeHtml(name)}">
+            <span class="agst-look-icon"><i class="fa-solid ${iconName}"></i></span>
+            <span class="agst-look-text"><b>${escapeHtml(name)}</b>${text ? `<span>${escapeHtml(text)}</span>` : ''}</span>
+        </button>`;
+    const formHtml = () => `
+        <div class="agst-sys-form agst-look-form" data-role="look-form" data-index="${form.index}">
+            <h5><i class="fa-solid ${form.index === 'new' ? 'fa-plus' : form.index === 'general' ? 'fa-user' : lookIcon(sheet.body[form.index]?.name ?? '')}"></i> ${form.index === 'new' ? 'Nova parte' : 'Editar'}</h5>
+            ${lookFields(form, { fixedName: form.index === 'general' })}
+            <div class="agst-sys-form-actions">
+                <button type="button" class="menu_button menu_button_icon" data-sys-action="look-save"><i class="fa-solid fa-check"></i><span>Salvar</span></button>
+                <button type="button" class="menu_button" data-sys-action="look-cancel">Cancelar</button>
+                ${form.index === 'new' ? '' : `<span class="agst-spacer"></span>${icon('look-delete', 'fa-trash-can', 'Excluir esta parte')}`}
+            </div>
         </div>`;
+    const item = (index, name, text, iconName) => (form?.index === index ? formHtml() : card(index, name, text, iconName));
+    const cards = [
+        ...(appearance || form?.index === 'general' ? [item('general', 'No geral', appearance, 'fa-user')] : []),
+        ...sheet.body.map((part, index) => item(index, part.name, part.description, lookIcon(part.name))),
+    ];
+    const names = [...(appearance ? ['No geral'] : []), ...sheet.body.map(part => part.name)];
+    const canSplit = !sheet.body.length && !form && (appearance || description);
     return `
         <div class="agst-looks">
             <details class="agst-npc-details" data-role="looks-details"${open ? ' open' : ''}>
-                <summary>Aparência <span class="agst-muted">${escapeHtml(bodyText(sheet.body) || appearance || 'cabelo, olhos, altura, roupa…')}</span></summary>
-                ${sheet.body.map(row).join('')}
-                ${sheet.body.length < MAX_PARTS ? `
-                <div class="agst-look">
-                    <input type="text" class="text_pole" data-sheet-field="body-add" maxlength="2000" enterkeyhint="done" placeholder="Cabelo, cor azul, 50cm" aria-label="Nova parte da aparência" value="${escapeHtml(draft)}">
-                    ${icon('look-add', 'fa-check', 'Adicionar')}
-                </div>
-                <div class="agst-form-chips">${ideas.map(name => `<button type="button" class="agst-form-chip agst-trait-option" data-sys-action="look-idea" data-name="${escapeHtml(name)}">${escapeHtml(name)}</button>`).join('')}</div>` : ''}
-                ${!sheet.body.length && (appearance || description) ? '<button type="button" class="menu_button menu_button_icon agst-about" data-sys-action="look-split" title="A IA lê o texto que você já tem e monta as partes, com prévia"><i class="fa-solid fa-wand-magic-sparkles"></i><span>Montar as partes a partir do texto</span></button>' : ''}
-                <label class="agst-field">No geral
-                    <textarea class="text_pole" data-sheet-field="profile" data-profile="appearance" rows="2" placeholder="A impressão que passa, em texto livre">${escapeHtml(appearance)}</textarea>
-                </label>
+                <summary>Aparência <span class="agst-muted">${escapeHtml(names.join(', ') || 'toque em + para descrever')}</span></summary>
+                ${form ? lookNames(known, sheet.body.map(part => part.name)) : ''}
+                ${form?.index === 'new' ? formHtml() : ''}
+                ${cards.length ? `<div class="agst-look-grid">${cards.join('')}</div>` : form ? '' : `
+                <button type="button" class="agst-look-empty" data-sys-action="look-new"><i class="fa-solid fa-user-pen"></i><span>Descreva o cabelo, os olhos, a roupa…<br>uma parte de cada vez.</span></button>`}
+                ${canSplit ? '<button type="button" class="menu_button menu_button_icon agst-about" data-sys-action="look-split" title="A IA lê o texto que você já tem e monta as partes, com prévia"><i class="fa-solid fa-wand-magic-sparkles"></i><span>Separar o texto em partes com IA</span></button>' : ''}
             </details>
-            ${icon('look-new', 'fa-plus', 'Nova parte da aparência')}
+            ${sheet.body.length < MAX_PARTS ? icon('look-new', 'fa-plus', 'Nova parte da aparência') : ''}
         </div>`;
 }

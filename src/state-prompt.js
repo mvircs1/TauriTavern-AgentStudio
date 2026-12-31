@@ -23,7 +23,8 @@ const MAX_DETAILED_POWERS = 6;
 const MAX_FORMS_IN_PROMPT = 12;
 const MAX_MARKED_SHEETS = 8;
 const MAX_MARKS_CHARS = 280;
-const MAX_BODY_CHARS = 400;
+/** Você é descrito com mais detalhe do que os outros. */
+const MAX_BODY_CHARS = { player: 900, others: 400 };
 const cut = (text, max) => (text.length > max ? `${text.slice(0, max)}…` : text);
 
 /** Junta quem tem o mesmo texto: "Goblin 1, Goblin 2: 5 PDL". */
@@ -149,7 +150,7 @@ export class StatePrompt {
     /** A aparência em partes, para a IA não trocar a cor do cabelo de ninguém: "Aria (Cabelo: azul, 50cm; Olhos: verdes)". */
     lookLines(present, snapshot) {
         const people = this.marked(present, snapshot).filter(sheet => sheet.body.length && !(sheet.down && sheet.kind !== 'player'));
-        return people.length ? [`Aparência: ${people.map(sheet => `${sheet.name} (${cut(bodyText(sheet.body), MAX_BODY_CHARS)})`).join('; ')}`] : [];
+        return people.length ? [`Aparência: ${people.map(sheet => `${sheet.name} (${bodyText(sheet.body, { max: MAX_BODY_CHARS[sheet.kind === 'player' ? 'player' : 'others'] })})`).join('; ')}`] : [];
     }
 
     /** As mesmas palavras, soltas, para as entradas de lorebook que as têm como chave. */

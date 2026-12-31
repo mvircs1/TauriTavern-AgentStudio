@@ -2148,7 +2148,7 @@ button.agst-template:hover {
     text-decoration: line-through;
 }
 
-/* Aparência em partes: o + fica na linha do título, mesmo com a seção fechada. */
+/* Aparência: um cartão por parte. O + fica na linha do título, mesmo com a seção fechada. */
 .agst-looks {
     position: relative;
 }
@@ -2163,23 +2163,132 @@ button.agst-template:hover {
     padding-right: 40px;
 }
 
-.agst-look {
+.agst-look-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+    gap: 8px;
+    margin-top: 10px;
+}
+
+.agst-look-card {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 10px 12px;
+    border: 1px solid var(--agst-border);
+    border-radius: 10px;
+    background: var(--agst-hover);
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+
+.agst-look-card:hover,
+.agst-look-card:focus-visible {
+    border-color: var(--agst-accent);
+}
+
+.agst-look-icon {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    background: var(--agst-selected);
+    color: var(--agst-accent);
+}
+
+.agst-look-text {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+    min-height: 34px;
+    justify-content: center;
+    overflow-wrap: anywhere;
+}
+
+.agst-look-text > span {
+    line-height: 1.4;
+    white-space: pre-line;
+    opacity: 0.85;
+}
+
+.agst-look-empty {
     display: flex;
     align-items: center;
-    gap: 6px;
-    margin-top: 6px;
+    justify-content: center;
+    gap: 12px;
+    width: 100%;
+    margin-top: 10px;
+    padding: 16px 12px;
+    border: 1px dashed var(--agst-border);
+    border-radius: 10px;
+    background: transparent;
+    color: var(--agst-muted-color);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
 }
 
-.agst-look .text_pole {
-    flex: 1;
-    min-width: 0;
+.agst-look-empty i {
+    font-size: 1.4em;
+    color: var(--agst-accent);
 }
 
-.agst-look .agst-look-name.text_pole {
-    flex: 0 1 130px;
-    font-weight: 600;
+.agst-sys-form.agst-look-form {
+    gap: 10px;
+    margin: 10px 0 0;
+    padding: 12px;
+    border-radius: 10px;
 }
 
-.agst-look + .agst-form-chips {
-    margin: 6px 0;
+.agst-look-grid .agst-look-form {
+    grid-column: 1 / -1;
+    margin: 0;
+}
+
+.agst-look-form h5 {
+    margin: 0;
+    font-size: 1em;
+}
+
+.agst-look-form h5 i {
+    margin-right: 4px;
+    color: var(--agst-accent);
+}
+
+.agst-look-field {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.agst-look-field > span {
+    color: var(--agst-muted-color);
+    font-size: 0.9em;
+}
+
+.agst-look-field textarea.text_pole {
+    /* Cresce com o texto onde o navegador sabe fazer isso. */
+    field-sizing: content;
+    min-height: 4.8em;
+    max-height: 40vh;
+    line-height: 1.4;
+    resize: vertical;
+}
+
+.agst-look-form .agst-sys-form-actions {
+    align-items: center;
+}
+
+.agst-look-rows > p:not(:only-child) {
+    display: none;
+}
+
+.agst-look-rows > p {
+    margin: 0;
 }

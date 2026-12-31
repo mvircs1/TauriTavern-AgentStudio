@@ -33,7 +33,7 @@ const { buildCreatureMessages, buildSystemMessages, checkSystemPlan, creaturesFr
 const { buildSheetMessages } = await import('../src/sheet-plan.js');
 const { changeTags, changeTraits, splitList, traitsText, traitsView } = await import('../src/traits.js');
 const { looksHtml, tagBadges, tagsHtml, traitsHtml } = await import('../src/sheet-marks.js');
-const { addToBody, bodyText, changeBody, readBody } = await import('../src/looks.js');
+const { bodyText, changeBody, normalizeBody, readBody } = await import('../src/looks.js');
 
 async function setup({ text = false, settings: extra = {} } = {}) {
     const storage = createStorage();
@@ -152,23 +152,33 @@ describe('tags e características', () => {
 describe('aparência em partes', () => {
     beforeEach(installGlobals);
 
-    test('lê do jeito que a pessoa escreve', () => {
-        const read = text => bodyText(addToBody([], text));
-        for (const [text, expected] of [
-            ['Cabelo, Cor Azul, 50cm', 'Cabelo: Cor Azul, 50cm'], ['Cabelo,azul,50cm', 'Cabelo: azul, 50cm'], ['Cabelo: azul, 50 cm', 'Cabelo: azul, 50 cm'], ['Cabelo azul, 50cm', 'Cabelo: azul, 50cm'],
-            ['Olhos verdes', 'Olhos: verdes'], ['Mão direita, queimada', 'Mão direita: queimada'], ['Sardas', 'Sardas'], ['Altura, 1,80 m', 'Altura: 1,80 m'], ['Altura,1,80 m', 'Altura: 1,80 m'], ['Altura: 1,80 m, Peso: 70 kg', 'Altura: 1,80 m; Peso: 70 kg'],
-            ['Cabelo, azul\nOlhos, verdes, puxados', 'Cabelo: azul; Olhos: verdes, puxados'], ['  ', ''], [',,', ''],
-        ]) assert.equal(read(text), expected, text);
-        assert.equal(bodyText(addToBody(addToBody([], 'Cabelo, azul, 50cm'), 'cabelo, preso, azul')), 'Cabelo: azul, 50cm, preso', 'repetir a parte acrescenta');
-        for (const input of [{ Cabelo: 'azul' }, [{ name: 'Cabelo', details: ['azul'] }], [{ part: 'Cabelo', value: 'azul' }], ['Cabelo: azul'], '{"Cabelo": ["azul"]}']) {
-            assert.equal(bodyText(changeBody([], input)), 'Cabelo: azul', JSON.stringify(input));
-        }
+    test('a descrição fica como a pessoa escreveu; fichas da versão anterior continuam', () => {
+        const text = 'Azul-escuro, 50cm; quase sempre preso, preso com fita.\n\nCheira a chuva.';
+        assert.deepEqual(normalizeBody([{ name: '  Cabelo ', description: `  ${text}  ` }, { name: 'cabelo', description: 'x' }, { name: '' }, { name: 'Sardas' }]), [{ name: 'Cabelo', description: text }, { name: 'Sardas', description: '' }]);
+        assert.deepEqual(normalizeBody([{ name: 'Olhos', details: ['verdes', 'puxados'] }, { name: 'Pele', details: [] }]), [{ name: 'Olhos', description: 'verdes, puxados' }, { name: 'Pele', description: '' }]);
+        assert.equal(bodyText(normalizeBody([{ name: 'Cabelo', description: text }, { name: 'Sardas' }])), 'Cabelo: Azul-escuro, 50cm; quase sempre preso, preso com fita. Cheira a chuva; Sardas', 'para a IA, uma linha só');
+        const long = [{ name: 'Cabelo', description: 'a'.repeat(900) }, { name: 'Olhos', description: 'verdes' }, { name: 'Roupa', description: 'b '.repeat(300) }];
+        const short = bodyText(normalizeBody(long), { max: 400 });
+        assert.ok(short.length <= 401, `${short.length}`);
+        assert.match(short, /^Cabelo: a+…; Olhos: verdes; Roupa: [b ]+…$/, 'encurta as grandes e não perde nenhuma parte');
+    });
+
+    test('lê o que a IA manda, em qualquer formato', () => {
+        const read = input => bodyText(changeBody([], input));
+        for (const [input, expected] of [
+            ['Cabelo: azul, 50 cm; Olhos: verdes', 'Cabelo: azul, 50 cm; Olhos: verdes'], ['Altura: 1,80 m, Peso: 70 kg', 'Altura: 1,80 m; Peso: 70 kg'],
+            ['Cabelo: azul; com mechas brancas; Olhos: verdes', 'Cabelo: azul; com mechas brancas; Olhos: verdes'], ['Cabelo: azul; Olhos verdes; Sardas', 'Cabelo: azul; Olhos: verdes; Sardas'],
+            ['Cabelo, azul, 50cm', 'Cabelo: azul, 50cm'], ['Cabelo azul, 50cm', 'Cabelo: azul, 50cm'], ['Mão direita, queimada', 'Mão direita: queimada'], ['Altura,1,80 m', 'Altura: 1,80 m'], ['  ', ''], [',,', ''],
+            [{ Cabelo: 'azul' }, 'Cabelo: azul'], [[{ name: 'Cabelo', description: 'azul' }], 'Cabelo: azul'], [[{ part: 'Cabelo', details: ['azul', 'longo'] }], 'Cabelo: azul, longo'], [['Cabelo: azul'], 'Cabelo: azul'], ['{"Cabelo": ["azul"]}', 'Cabelo: azul'],
+        ]) assert.equal(read(input), expected, JSON.stringify(input));
+        assert.equal(bodyText(changeBody([{ name: 'Olhos', description: 'verdes.' }], 'Olhos: +roxos à noite')), 'Olhos: verdes, roxos à noite');
+        assert.equal(bodyText(changeBody([{ name: 'Olhos', description: 'verdes, roxos à noite' }], 'olhos: +Roxos à noite')), 'Olhos: verdes, roxos à noite', 'não repete');
         assert.deepEqual(readBody(null), []);
     });
 
     test('a IA muda só o que cita, vê quem está em cena e o desfazer funciona', async () => {
         const { system, call, state, player, settings, rollback } = await setup();
-        await system.updateSheet('player', { bodyList: [{ name: 'Cabelo', details: 'azul, 50cm' }, { name: 'Barba', details: 'rala' }, { name: 'Olhos', details: 'verdes' }] });
+        await system.updateSheet('player', { bodyList: [{ name: 'Cabelo', description: 'azul, 50cm' }, { name: 'Barba', description: 'rala' }, { name: 'Olhos', description: 'verdes' }] });
         await call('sheet_update', { body: 'Cabelo: curto, chamuscado; Barba: none; Olhos: +roxos à noite; Sardas' }, 'run-5');
         assert.equal(bodyText((await player()).body), 'Cabelo: curto, chamuscado; Olhos: verdes, roxos à noite; Sardas');
         assert.equal((await call('sheet_read')).body, 'Cabelo: curto, chamuscado; Olhos: verdes, roxos à noite; Sardas');
@@ -190,24 +200,29 @@ describe('aparência em partes', () => {
         const { call, system, player } = await setup({ text: true });
         const old = await player();
         assert.deepEqual(old.body, []);
-        assert.match(looksHtml(old), /cabelo, olhos, altura, roupa…/);
-        assert.doesNotMatch(looksHtml(old), /look-split/, 'sem texto não há o que separar');
+        assert.match(looksHtml(old), /agst-look-empty/);
+        assert.doesNotMatch(looksHtml(old), /look-split|<input|<textarea/, 'fechado não há campo de escrever');
         await call('sheet_update', { appearance: 'Alta e séria.' });
         assert.match(looksHtml(await player()), /look-split/);
+        assert.match(looksHtml(await player()), /No geral[\s\S]*Alta e séria\./, 'o texto antigo vira um cartão');
         assert.equal(await call('sheet_update', { body: 'Cabelo: azul' }), 'Updated Aria: body.\nBody: Cabelo: azul');
         assert.match(await call('sheet_read'), /Appearance: Alta e séria\.\nBody: Cabelo: azul\n/);
-        await system.updateSheet('player', { bodyList: [{ name: '<img src=x>', details: '"><u>oi</u>' }] });
-        assert.doesNotMatch(looksHtml(await player(), { open: true, draft: '"><s>', known: ['<i>', 'Cauda'] }), /<img|<u>|<s>|<i>|undefined/);
-        assert.match(looksHtml(await player(), { known: ['Cauda', 'cabelo'] }), /data-name="Cauda"/);
+        await system.updateSheet('player', { bodyList: [{ name: '<img src=x>', description: '"><u>oi</u>' }, { name: 'Olhos', description: 'verdes' }] });
+        const sheet = await player();
+        const forms = ['new', 'general', 0].map(index => looksHtml(sheet, { open: true, form: { index, name: '"><s>', description: '</textarea><i>' }, known: ['<i>', 'Cauda'] }));
+        for (const html of [looksHtml(sheet), ...forms]) assert.doesNotMatch(html, /<img|<u>|<s>|<i>|undefined/);
+        assert.match(forms[0], /<option value="Cauda">[\s\S]*Parte<\/span>[\s\S]*Descrição<\/span>/);
+        assert.doesNotMatch(forms[0], /<option value="Olhos">/, 'não sugere o que a ficha já tem');
+        assert.equal(forms[2].match(/data-sys-action="look-edit"/g).length, 2, 'o cartão em edição vira o formulário');
     });
 
     test('mexer com IA e criar NPCs com IA cuidam das partes', async () => {
         const { system } = await setup();
         await system.updateSheet('player', { body: 'Cabelo: azul; Barba: rala' });
-        const { changes } = await system.previewSheetPlan('player', { body: [{ name: 'Cabelo', details: ['rosa', '30 cm'] }, { name: 'Olhos', details: ['verdes'] }, { name: 'Barba', action: 'remove' }] });
+        const { changes } = await system.previewSheetPlan('player', { body: [{ name: 'Cabelo', description: 'rosa, 30 cm' }, { name: 'Olhos', description: 'verdes' }, { name: 'Barba', action: 'remove' }] });
         assert.deepEqual(changes.map(change => change.rows.map(row => [row.title, row.before, row.after, row.removed || row.added])).flat(), [['Cabelo', 'azul', 'rosa, 30 cm', false], ['Olhos', '', 'verdes', true], ['Barba', 'rala', '', true]]);
         assert.equal((await system.previewSheetPlan('player', { body: { Cabelo: 'preto', Olhos: 'cinza' } })).changes.length, 2);
-        const { creatures } = creaturesFromPlan({ creatures: [{ name: 'Ino', body: [{ name: 'Cabelo', details: ['loiro', 'longo'] }] }] }, await system.getDefinition());
+        const { creatures } = creaturesFromPlan({ creatures: [{ name: 'Ino', body: [{ name: 'Cabelo', description: 'loiro, longo' }] }] }, await system.getDefinition());
         await system.createSheet(creatures[0]);
         assert.equal(bodyText((await system.snapshot()).sheets.find(sheet => sheet.name === 'Ino').body), 'Cabelo: loiro, longo');
     });

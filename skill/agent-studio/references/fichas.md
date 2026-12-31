@@ -23,7 +23,7 @@ Fale e aja como a descrição, a personalidade e o objetivo mandam. `Secret` é 
 
 ## Aparência
 
-Em partes, com `body`: `"Cabelo: azul, 50 cm; Olhos: verdes; Roupa: capa de viagem gasta"`. Vale qualquer parte. Só as citadas mudam: `"Cabelo: curto, chamuscado"` troca os detalhes, `"Cabelo: +preso"` acrescenta e `"Barba: none"` tira.
+Em partes, com `body`: `"Cabelo: azul, 50 cm; Olhos: verdes; Roupa: capa de viagem gasta"`. Vale qualquer parte. Só as citadas mudam: `"Cabelo: curto, chamuscado"` troca a descrição, `"Cabelo: +preso"` acrescenta e `"Barba: none"` tira.
 
 - **Descreva as pessoas como a ficha diz.** A linha `Aparência` do `[Estado do jogo]` traz quem está em cena. Mostre os detalhes aos poucos, na ação, sem recitar a lista.
 - **Atualize quando a história mudar o corpo ou a roupa**: corte de cabelo, cicatriz, braço perdido, disfarce.
