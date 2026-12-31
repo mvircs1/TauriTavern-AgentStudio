@@ -1812,6 +1812,7 @@ export class SystemService {
             const others = (await this.visibleSheets(scope)).filter(other => other.sheet.id !== item.sheet.id).map(other => this.view(other));
             return {
                 definition: structuredClone(this.definition),
+                view: this.view(item),
                 current: this.toolView(item),
                 others: others.filter(view => view.power?.set).slice(0, 15).map(view => `${view.name} ${powerText(view.power, { detail: false })}`),
             };

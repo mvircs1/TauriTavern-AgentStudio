@@ -2148,6 +2148,54 @@ button.agst-template:hover {
     text-decoration: line-through;
 }
 
+.agst-ai-prompt.text_pole {
+    field-sizing: content;
+    min-height: 6em;
+    max-height: 40vh;
+}
+
+.agst-ai-books > :not(summary) {
+    margin-top: 10px;
+}
+
+.agst-ai-reply {
+    display: flex;
+    gap: 8px;
+    margin: 0;
+    padding: 10px 12px;
+    border-radius: 10px;
+    background: var(--agst-hover);
+    line-height: 1.4;
+}
+
+.agst-ai-reply i {
+    margin-top: 3px;
+    color: var(--agst-accent);
+}
+
+.agst-ai-group {
+    margin: 6px 0 0;
+}
+
+.agst-ai-item > span {
+    min-width: 0;
+    line-height: 1.4;
+    overflow-wrap: anywhere;
+}
+
+.agst-ai-facts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    margin: 4px 0;
+}
+
+.agst-ai-adjust {
+    margin-top: 6px;
+    padding-top: 10px;
+    border-top: 1px solid var(--agst-border);
+}
+
 /* Aparência: um cartão por parte. O + fica na linha do título, mesmo com a seção fechada. */
 .agst-looks {
     position: relative;

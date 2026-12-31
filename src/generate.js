@@ -8,6 +8,7 @@ import { parseEffect } from './power-number.js';
 import { definitionFromPlan } from './system-definition.js';
 import { findByName, ITEM_KINDS } from './system.js';
 import { readBody } from './looks.js';
+import { tidyAbility, tidyItem, toList } from './plan-shape.js';
 import { splitList } from './traits.js';
 
 export const LANGUAGE = 'Write every name and text in the language of the user\'s request (Portuguese if unsure).';
@@ -206,15 +207,6 @@ export function buildCreatureMessages({ definition, prompt, count = 3, lore = ''
     );
 }
 
-/** {"Força": 14} ou [{ name, score }] → lista. */
-export function toList(value, valueKey) {
-    if (Array.isArray(value)) return value.filter(item => item && typeof item === 'object');
-    if (value && typeof value === 'object') {
-        return Object.entries(value).map(([name, item]) => (item && typeof item === 'object' ? { name, ...item } : { name, [valueKey]: item }));
-    }
-    return [];
-}
-
 const DAMAGE = /^[\s\dd+\-a-zÀ-ÿ]+$/i;
 export const isNumber = value => value !== null && value !== '' && Number.isFinite(Number(value));
 
@@ -308,8 +300,8 @@ export function creaturesFromPlan(plan, definition) {
                 }
             });
         }
-        input.abilities = toList(item.abilities, 'description').filter(entry => entry.name).slice(0, 20).map(entry => cleanAbility(entry, definition, known));
-        input.items = toList(item.items, 'description').filter(entry => entry.name).slice(0, 30).map(entry => cleanItem(entry, definition, known));
+        input.abilities = toList(item.abilities, 'description').filter(entry => entry.name).slice(0, 20).map(entry => cleanAbility(tidyAbility(entry, definition), definition, known));
+        input.items = toList(item.items, 'description').filter(entry => entry.name).slice(0, 30).map(entry => cleanItem(tidyItem(entry), definition, known));
         return input;
     });
     if (!creatures.length) throw new Error('A resposta veio sem criaturas. Tente de novo.');

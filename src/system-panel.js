@@ -703,6 +703,7 @@ export class SystemView {
                         <h5>Habilidades</h5>
                         <span class="agst-muted">${selected.abilities.length}</span>
                         <span class="agst-spacer"></span>
+                        <button type="button" class="agst-icon-button" data-sys-action="ai-ability" title="Criar habilidade com IA"><i class="fa-solid fa-wand-magic-sparkles"></i></button>
                         <button type="button" class="agst-icon-button" data-sys-action="new-ability" title="Nova habilidade"><i class="fa-solid fa-plus"></i></button>
                     </div>
                     <div class="agst-ability-list">${abilities}</div>
@@ -717,6 +718,7 @@ export class SystemView {
     openAssistant(prompt = '') {
         return openSheetAssistant({
             system: this.system, lore: this.lore, prompt,
+            canTransform: Boolean(this.data.definition.power.enabled && this.data.definition.power.forms),
             sheet: this.data.sheets.find(sheet => sheet.id === this.selectedId),
             onDone: async ({ before }) => {
                 this.beforeAi = before;
@@ -1030,6 +1032,7 @@ export class SystemView {
             <div class="agst-sys-section-head">
                 <h5>Equipamento</h5>
                 <span class="agst-spacer"></span>
+                <button type="button" class="agst-icon-button" data-sys-action="ai-item" title="Criar item com IA"><i class="fa-solid fa-wand-magic-sparkles"></i></button>
                 <button type="button" class="agst-icon-button" data-sys-action="new-sheet-item" title="Novo item"><i class="fa-solid fa-plus"></i></button>
             </div>
             ${this.editingItem === 'new' ? form(null) : ''}
@@ -1260,6 +1263,12 @@ export class SystemView {
                 }
                 case 'sheet-ai':
                     await this.openAssistant();
+                    break;
+                case 'ai-ability':
+                    await this.openAssistant('Crie uma habilidade: ');
+                    break;
+                case 'ai-item':
+                    await this.openAssistant('Crie um item: ');
                     break;
                 case 'look-split':
                     await this.openAssistant('Monte a aparência em partes (cabelo, olhos, altura, corpo, roupa, marcas…) com o que os textos da ficha já dizem. Não invente nada e não mude mais nada.');

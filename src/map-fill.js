@@ -2,7 +2,8 @@
 // chat) e o mapa atual, com um prompt auxiliar opcional, usando a conexão atual ou um Perfil de
 // Conexão separado (outro modelo/API). A resposta vem em JSON e vira uma prévia antes de aplicar.
 
-import { LOG_PREFIX, parseJsonLoose } from './util.js';
+import { readAiJson } from './ai-json.js';
+import { LOG_PREFIX } from './util.js';
 
 const DEFAULT_CONTEXT_CHARS = 30_000;
 
@@ -129,10 +130,9 @@ export function parseFillResponse(response) {
 /** JSON da resposta de um modelo, com um erro que diz o que fazer. */
 export function parseAiJson(response) {
     try {
-        return parseJsonLoose(response);
+        return readAiJson(response).value;
     } catch (error) {
-        const reason = String(response ?? '').trim() ? error.message : 'A IA não respondeu nada.';
-        throw new Error(`${reason} Tente de novo, aumente o máximo de tokens ou use outro modelo.`);
+        throw new Error(`${error.message} Tente de novo, aumente o máximo de tokens ou use outro modelo.`);
     }
 }
 

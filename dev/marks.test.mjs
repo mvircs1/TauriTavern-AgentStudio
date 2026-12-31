@@ -31,6 +31,7 @@ const { RunJournal, RollbackManager } = await import('../src/journal.js');
 const { resultForModel, toText } = await import('../src/ai-text.js');
 const { buildCreatureMessages, buildSystemMessages, checkSystemPlan, creaturesFromPlan, planOfDefinition } = await import('../src/generate.js');
 const { buildSheetMessages } = await import('../src/sheet-plan.js');
+const { readAiJson } = await import('../src/ai-json.js');
 const { changeTags, changeTraits, splitList, traitsText, traitsView } = await import('../src/traits.js');
 const { looksHtml, tagBadges, tagsHtml, traitsHtml } = await import('../src/sheet-marks.js');
 const { bodyText, changeBody, normalizeBody, readBody } = await import('../src/looks.js');
@@ -294,16 +295,123 @@ describe('mexer na ficha com IA', () => {
         assert.deepEqual(bulma.power.forms.filter(form => form.own).map(form => form.name), ['Traje']);
     });
 
-    test('o pedido leva as regras, a ficha atual e o modo; resposta vazia explica', async () => {
+    test('o pedido leva as regras, a ficha, o que está vazio e um exemplo que vale', async () => {
         const { system } = await setup();
         const data = await system.sheetForPlan('player');
-        const [rules, request] = buildSheetMessages({ ...data, prompt: 'mais forte', mode: 'fill', persona: 'P', chat: 'C' });
-        assert.match(rules.content, /Fill in what is empty/);
+        const [rules, request] = buildSheetMessages({ ...data, prompt: 'crie uma habilidade', persona: 'P', chat: 'C' });
+        assert.match(rules.content, /Asked to create[\s\S]*"action": "add"/);
         assert.match(request.content, /# Current sheet\nAria \(player\)\nVida 10\/10/);
+        assert.match(request.content, /Empty on the sheet: "type", "description", "personality", "goal", "body"[^\n]*"tags", "attributes" \(all still at 10\), "skills" \(none trained\), "abilities", "items"\n/);
         assert.match(request.content, /There is no power system/);
+        assert.match(request.content, /# What the user wants\ncrie uma habilidade\n\nNow reply/, 'o pedido vem por último');
+        assert.doesNotMatch(rules.content, /"secret"/);
+        // O exemplo que a IA recebe tem que passar na nossa conferência.
+        const example = JSON.parse(rules.content.split('\n').at(-1));
+        const { changes, problems, reply } = await system.previewSheetPlan('player', example);
+        assert.equal(changes[0].rows[0].title, 'Punho em Brasa');
+        assert.deepEqual(problems, ['Faca velha: não está na ficha']);
+        assert.match(reply, /^Criei/);
+        await system.createSheet({ name: 'Bulma', tags: 'Capsule' });
+        const npc = buildSheetMessages({ ...await system.sheetForPlan('Bulma'), prompt: 'x' });
+        assert.match(npc[0].content, /"secret"/);
+        assert.doesNotMatch(npc[1].content.split('Empty on the sheet')[1], /"tags"/);
+    });
+
+    test('resposta sem nada que sirva explica por quê', async () => {
+        const { system } = await setup();
         await assert.rejects(system.previewSheetPlan('player', {}), /não propôs nenhuma mudança/);
-        await assert.rejects(system.previewSheetPlan('player', { attributes: { Sorte: 3 } }), /Ficou de fora: atributo "Sorte"/);
+        await assert.rejects(system.previewSheetPlan('player', { reply: 'Qual elemento?' }), /Ela disse: "Qual elemento\?"/);
+        await assert.rejects(system.previewSheetPlan('player', { attributes: { Sorte: 3 } }), /Ficou de fora: atributo "Sorte" não existe nas suas regras/);
+        await assert.rejects(system.previewSheetPlan('player', { transformations: [{ name: 'X', total: 'x2' }] }), /desligadas/);
         await assert.rejects(system.previewSheetPlan('player', []), /sem mudanças/);
+    });
+
+    test('a habilidade pedida é criada mesmo quando a IA erra o formato', async () => {
+        const { system, player } = await setup();
+        await system.editAbility('player', { action: 'add', name: 'Chute', description: 'Rápido.' });
+        const wanted = { name: 'Rasengan', description: 'Esfera de chakra.', cost: { amount: 5, resource: 'Mana' }, effect: '2d6', mode: 'damage' };
+        const ability = { name: 'Rasengan', description: 'Esfera de chakra.', cost: 5, cost_resource: 'Mana', effect: '2d6', effect_mode: 'damage' };
+        const { name, ...rest } = ability;
+        const shapes = {
+            'como pedido': { abilities: [{ action: 'add', ...ability }] },
+            'em skills': { skills: [ability] },
+            'em skills, solta': { skills: ability },
+            'sem lista': { abilities: ability },
+            'pelo nome': { abilities: { Rasengan: rest } },
+            'por ação': { abilities: { add: [ability] } },
+            'solta na raiz': { reply: 'Pronto.', action: 'add', ...ability },
+            'lista na raiz': [ability],
+            'embrulhada': { reply: 'Pronto.', sheet: { abilities: [ability] } },
+            'em changes': { changes: [{ section: 'abilities', action: 'create', ...ability }] },
+            'em português': { habilidades: [{ nome: 'Rasengan', descrição: 'Esfera de chakra.', custo: '5 de Mana', efeito: '2d6', modo: 'dano' }] },
+            'camelCase': { abilities: [{ name: 'Rasengan', description: 'Esfera de chakra.', cost: 5, costResource: 'Mana', effect: '2d6', effectMode: 'damage' }] },
+            'custo em objeto': { abilities: [{ name: 'Rasengan', description: 'Esfera de chakra.', cost: { Mana: 5 }, damage: '2d6' }] },
+            'atualizar o que não existe': { abilities: [{ action: 'update', ...ability }] },
+            'em característica': { traits: [ability] },
+        };
+        for (const [title, plan] of Object.entries(shapes)) {
+            const { changes, problems } = await system.previewSheetPlan('player', plan);
+            assert.deepEqual([changes.length, changes[0].kind, changes[0].group, problems], [1, 'ability', 'Habilidades', []], title);
+            const { before, failed } = await system.applySheetPlan('player', changes);
+            assert.deepEqual(failed, [], title);
+            const sheet = await player();
+            assert.equal(sheet.name, 'Aria', `${title}: não renomeia o personagem`);
+            assert.deepEqual(sheet.abilities.map(item => item.name), ['Chute', 'Rasengan'], title);
+            const made = sheet.abilities[1];
+            assert.deepEqual({ name: made.name, description: made.description, cost: { amount: made.cost.amount, resource: made.cost.resource }, effect: made.effect, mode: made.effectMode }, wanted, title);
+            await system.restoreSheet(before);
+        }
+        const text = await system.previewSheetPlan('player', { abilities: ['Rasengan: Esfera de chakra.', 'Salto'] });
+        assert.deepEqual(text.changes.map(change => [change.rows[0].title, change.rows[0].detail]), [['Rasengan', { facts: [], text: 'Esfera de chakra.' }], ['Salto', { facts: [], text: '' }]]);
+        assert.deepEqual((await system.previewSheetPlan('player', { abilities: [ability] })).changes[0].rows[0].detail, { facts: ['5 Mana', 'dano 2d6'], text: 'Esfera de chakra.' });
+    });
+
+    test('perícia de verdade continua perícia; item solto, renomear e característica com descrição', async () => {
+        const { system, player } = await setup();
+        await system.editAbility('player', { action: 'add', name: 'Chute', cost: 2, description: 'Rápido.' });
+        const plan = {
+            skills: [{ name: 'Investigação', training: 'Treinado', description: 'Anos de prática.' }, { name: 'Ninjutsu', training: 'Treinado' }],
+            abilities: [{ action: 'update', name: 'Chute', new_name: 'Chute Giratório' }], traits: [{ name: 'Visão noturna', description: 'Enxerga no escuro' }],
+            items: { name: 'Katana', type: 'arma', damage: '1d10', alcance: 'corpo a corpo' }, appearance: { Cabelo: 'azul' },
+        };
+        const { changes, problems } = await system.previewSheetPlan('player', plan);
+        assert.deepEqual(changes.map(change => change.group), ['Aparência', 'Características', 'Perícias', 'Habilidades', 'Itens']);
+        assert.match(problems.join(), /^perícia "Ninjutsu" não existe nas suas regras \(dá para criar na aba Regras\)$/);
+        const renamed = changes[3].rows[0];
+        assert.deepEqual([renamed.oldTitle, renamed.title, renamed.before === renamed.after], ['Chute', 'Chute Giratório', true]);
+        assert.deepEqual((await system.applySheetPlan('player', changes)).failed, []);
+        const sheet = await player();
+        assert.deepEqual([sheet.abilities.length, sheet.abilities[0].name, sheet.abilities[0].cost.amount], [1, 'Chute Giratório', 2]);
+        assert.deepEqual([sheet.items[0].name, sheet.items[0].kind, sheet.items[0].damage, sheet.items[0].range], ['Katana', 'weapon', '1d10', 'corpo a corpo']);
+        assert.deepEqual(sheet.traits.map(trait => [trait.name, trait.values]), [['Visão noturna', ['Enxerga no escuro']]]);
+        assert.equal((await system.previewSheetPlan('player', { items: [{ quantidade: 2, nome: 'Corda' }] })).changes[0].rows[0].after.startsWith('×2'), true);
+        assert.equal((await system.previewSheetPlan('player', { name: 'Tomoe', type: 'samurai' })).changes[0].rows[0].after, 'Tomoe', 'renomear o personagem ainda funciona');
+    });
+});
+
+describe('JSON escrito por modelos', () => {
+    const read = text => readAiJson(text);
+
+    test('aceita texto em volta e erros comuns', () => {
+        assert.deepEqual(read('Claro! {aqui} vai:\n```json\n{"a": [{"n": "X", "b": +2,},]}\n```\npronto').value, { a: [{ n: 'X', b: 2 }] });
+        assert.deepEqual(read('<think>{"longe": 1, "daqui": 22222222}</think>\n{"b": 2}').value, { b: 2 });
+        assert.deepEqual(read('[{"name": "X"}, {"name": "Y"}]').value, [{ name: 'X' }, { name: 'Y' }]);
+        assert.deepEqual(read('{"a": "grita "Kai!" e some", "b": "1\n2"\n "c": "3"}').value, { a: 'grita "Kai!" e some', b: '1\n2', c: '3' });
+        assert.deepEqual(read("{nome: 'X', custo: 5, // caro\n efeito: null}").value, { nome: 'X', custo: 5, efeito: null });
+        assert.deepEqual(read({ a: 1 }), { value: { a: 1 }, truncated: false });
+    });
+
+    test('resposta cortada fica com o que chegou inteiro', () => {
+        assert.deepEqual(read('{"abilities": [{"name": "A", "description": "ok"}, {"name": "B", "descri'), { value: { abilities: [{ name: 'A', description: 'ok' }] }, truncated: true });
+        assert.deepEqual(read('{"abilities": [{"name": "A", "description": "co'), { value: { abilities: [] }, truncated: true });
+        assert.throws(() => read(' '), /não respondeu nada/);
+        assert.throws(() => read('não sei'), /não tem um JSON/);
+    });
+
+    test('JSON válido sai igual', () => {
+        for (const value of [{ a: '1, 2} [x]', b: [], c: { d: [1, [2, { e: null }]], f: true } }, { t: 'é "x"\n\\ “q” // oi', n: -3.5 }, [{ x: '' }]]) {
+            for (const space of [0, 2]) assert.deepEqual(read(JSON.stringify(value, null, space)).value, value);
+        }
     });
 });
 

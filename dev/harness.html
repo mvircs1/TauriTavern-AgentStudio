@@ -99,7 +99,16 @@
         });
         const fakeReply = messages => {
             const system = messages[0]?.content ?? "";
-            if (system.startsWith("You edit the sheet")) return JSON.stringify({
+            const request = messages.at(-1).content;
+            if (system.startsWith("You are the assistant of a player")) {
+                const wanted = request.split("# What the user wants").at(-1);
+                // Primeiro erra, para testar o segundo pedido.
+                if (/errando/.test(wanted) && !/did not work/.test(wanted)) return '{"reply": "Qual elemento você quer?"}';
+                if (/# What to change/.test(wanted)) return JSON.stringify({ reply: "Deixei mais forte e mais cara.", abilities: [{ action: "add", name: "Dragão em Chamas", description: "Um dragão de fogo persegue o alvo e explode.", cost: 10, cost_resource: "Mana", check: "Luta", effect: "4d6+4", effect_mode: "damage" }] });
+                if (/habilidade|errando/i.test(wanted)) return '{"reply": "Criei um golpe de fogo e o "Kai!" de treino.", "skills": [{"name": "Dragão em Chamas", "description": "Um dragão de fogo sai das mãos e persegue o alvo.", "cost": "5 de Mana", "check": "Luta", "effect": "2d6+2", "effect_mode": "damage"}, {"name": "Passo Leve", "description": "Corre sobre a água por uma rodada."}]}';
+            }
+            if (system.startsWith("You are the assistant of a player")) return JSON.stringify({
+                reply: "Completei a ficha como ninja médica de Konoha.",
                 type: "ninja médica", description: "Aprendiz de Tsunade. Salva quem consegue e não perdoa quem abandona os feridos.",
                 body: [{ name: "Cabelo", description: "Rosa, curto, na altura do queixo." }, { name: "Olhos", description: "Verdes." }], tags: ["Konoha", "Chunin"], traits: [{ name: "Afinidades", values: ["Água", "Yang"] }, { name: "Clã", values: ["Haruno"] }],
                 attributes: [{ name: "Inteligência", score: 16 }, { name: "Sorte", score: 12 }], skills: [{ name: "Medicina", training: "Veterano" }, { name: "Investigação", training: "Treinado" }],
@@ -115,7 +124,7 @@
             getSupportedProfiles: () => [{ id: "p1", name: "Gemini Flash", model: "gemini-flash" }],
             sendRequest: async (id, messages, max, options) => { window.__fillCalls.push({ id, messages, max, options }); await new Promise(r => setTimeout(r, 300)); return { content: "Aqui está:" + String.fromCharCode(10) + "`".repeat(3) + "json" + String.fromCharCode(10) + fakeReply(messages) + String.fromCharCode(10) + "`".repeat(3) }; },
         };
-        st.context.generateRaw = async (input) => { window.__fillCalls.push({ raw: input }); await new Promise(r => setTimeout(r, 400)); return fakeReply([{ content: input.systemPrompt }]); };
+        st.context.generateRaw = async (input) => { window.__fillCalls.push({ raw: input }); await new Promise(r => setTimeout(r, 400)); return fakeReply([{ content: input.systemPrompt }, { content: input.prompt }]); };
         st.SillyTavern.libs = {};
 
         const agent = createAgentMock();
