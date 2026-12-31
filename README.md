@@ -41,7 +41,7 @@ Para receber uma versão nova, use o botão de **atualizar** da extensão em Ext
    - Se você já tem um Profile próprio, escolha ele na lista e libere as ferramentas nele.
    - Quando uma atualização traz ferramentas novas, o **Agent Studio Writer** recebe elas sozinho. Um Profile seu precisa ser liberado de novo.
 3. **Segure o botão Agent**, perto do campo de mensagem, e escolha **Agent Studio Writer** em *Active Profile*.
-   - A Skill `agent-studio` é instalada sozinha: um `SKILL.md` curto com as regras principais e três arquivos em `references/` (RPG, mundo, lorebook e estúdio) que a IA lê quando precisa. Ela ensina o Agent a usar as ferramentas: quando rolar dados, como atualizar Vida e Mana, como organizar o estúdio e os lorebooks. O arquivo está em [`skill/agent-studio/SKILL.md`](skill/agent-studio/SKILL.md).
+   - A Skill `agent-studio` é instalada sozinha: um `SKILL.md` curto com as regras principais e cinco arquivos em `references/` (rolagens e combate, fichas, itens, mundo, lorebook e estúdio) que a IA lê quando precisa. Ela ensina o Agent a usar as ferramentas: quando rolar dados, como atualizar Vida e Mana, como organizar o estúdio e os lorebooks. O arquivo está em [`skill/agent-studio/SKILL.md`](skill/agent-studio/SKILL.md).
    - A seção **Diagnóstico**, nas configurações da extensão, mostra se o Profile tem todas as ferramentas e se a Skill está instalada.
 4. Ative o modo Agent e converse normalmente. Alguns pedidos que funcionam:
    - "organize o que sabemos sobre o reino no estúdio"
@@ -99,6 +99,7 @@ O painel tem oito abas:
   - **Deslocamento** = 9.
   
   Dá para criar outras, como Vontade ou Resistência Mágica, e escolher qual delas é a Defesa.
+- **Características**: o que toda ficha tem além dos números, como Afinidades, Clã, Vila ou Raça. Cada uma pode ter sugestões (Fogo, Vento, Elétrico), que viram botões na ficha.
 - **Campos de habilidade**: campos extras que toda habilidade tem, além de custo, teste e efeito. Vêm Alcance, Duração e Recarga.
 
 A IA lê as descrições, então descreva cada item do jeito que você quer que ele seja usado. Há também um botão para restaurar as regras padrão.
@@ -113,6 +114,10 @@ A IA lê as descrições, então descreva cada item do jeito que você quer que 
 
 - **Jogador**: uma ficha por personagem (card), compartilhada entre os chats dele. O nome inicial é o da sua persona.
 - **NPCs e monstros**: ficam no chat em que foram criados. Viajam junto com branches e exportações do chat. Têm uma aba só para eles, explicada abaixo.
+- **Quem é**: descrição, aparência, personalidade e objetivo, também para o jogador. **Trazer da persona** (ou do lorebook, ou do card) copia o texto que você já tem.
+- **Tags**: marcas rápidas logo abaixo do nome, como `Konoha` ou `Genin`. Digite e tecle Enter; várias de uma vez, separadas por vírgula.
+- **Características**: nome e valores, como `Afinidades: Elétrico, Vento`. As que você criou nas Regras aparecem em toda ficha, e o ➕ cria uma só daquela.
+- **Mexer com IA**: descreva o que quer ("deixe com cara de ninja médico de Konoha, fraco de perto") e a IA propõe as mudanças. Você vê o antes e o depois de cada uma, desmarca o que não quer e aplica. Serve para mudar só o que pediu, completar o que está vazio ou refazer a ficha toda. Pode ler a sua persona, lorebooks e as últimas mensagens do chat. **Desfazer IA** volta a ficha ao que era.
 - **Alvo**: escolha uma ficha em *Alvo dos ataques e habilidades* e o que você usar no painel rola contra a defesa dela e já aplica o dano. Sem alvo, só rola.
 - **NPC vinculado a um lorebook**: quando um personagem recorrente tem entrada num lorebook, a ficha dele pode ser vinculada a essa entrada. Aí ela aparece em todo chat onde esse lorebook estiver ativo. Você pode vincular pela própria ficha, ou a IA pode fazer isso sozinha.
 - Na ficha você edita os valores, inclusive os bônus de estatística (armadura na Defesa, por exemplo). Os botões − e + ajustam Vida e Mana, e o 🎲 rola o teste, que aparece numa notificação e na aba Atividade. A IA mexe nas mesmas fichas pelas ferramentas.
@@ -159,7 +164,7 @@ Você preenche o poder na ficha (aceita `9.000`, `9k` e `1,5 milhão`, e também
 **O que a IA vê**, junto do estado do jogo:
 
 ```
-Poder de Luta (poder real, do mais forte ao mais fraco): Aria 24000 PDL [Elite] (Kaioken ×3, base 8000); Vegeta 18000 PDL [Elite]
+Poder de Luta (poder real, do mais forte ao mais fraco): Aria: 24000 PDL [Elite] (Kaioken ×3, base 8000); Vegeta: 18000 PDL [Elite]
 Transformações (ative com transform): para todos: Kaioken ×2 (variável), Super Saiyajin ×50; Aria: Forma Demoníaca ×7,5
 ```
 
@@ -180,7 +185,7 @@ Elas viram botões na ficha: um toque liga, outro desliga. O **+** da ficha cria
 
 A aba **NPCs** tem duas partes.
 
-**Neste chat**: um cartão para cada NPC, agrupado por papel (NPC, aliado, inimigo, monstro, chefe), com busca e filtro. O cartão mostra Vida, defesa, condições, onde a pessoa está no mapa, ataques e habilidades. Dele você:
+**Neste chat**: um cartão para cada NPC, agrupado por papel (NPC, aliado, inimigo, monstro, chefe), com filtro e busca por nome, tipo, tag ou característica. Tocar numa tag mostra só quem a tem. O cartão mostra Vida, defesa, tags, condições, onde a pessoa está no mapa, ataques e habilidades. Dele você:
 
 - causa dano ou cura digitando o número;
 - abre a ficha completa, duplica, guarda no bestiário ou exclui;
@@ -205,13 +210,13 @@ A IA também cria e usa tudo isso durante a história: com `sheet_create` ela fa
 Toda rolagem volta para a IA já resolvida, com uma frase pronta para ela seguir, por exemplo:
 
 ```
-Aria — Pontaria: SUCCESS (total 27 vs DC 20, margin +7). This result is final: narrate exactly this outcome.
+Aria — Pontaria: SUCCESS (total 27 vs DC 20, margin +7). This result is final: narrate exactly this, without rerolling or recomputing.
 ```
 
 e a conta completa, com a origem de cada número:
 
 ```
-2d20 (maior) [14, 7] → fica 14 + 10 (treino Veterano) + 3 (modificador extra) = 27
+Math: 2d20 (maior) [14, 7] → fica 14 + 10 (treino Veterano) + 3 (modificador extra) = 27
 ```
 
 O resultado é sempre um de `SUCCESS`, `FAILURE`, `CRITICAL SUCCESS` (20 natural) ou `CRITICAL FAILURE` (1 natural), com a margem. Itens equipados e condições já entram na conta. Assim a IA não precisa somar nada nem adivinhar qual dado vale, que era onde ela se confundia. As habilidades (`ability_use`) também voltam com um resumo: acertou ou errou, quanto custou, quanto o efeito rolou e como ficou a Vida do alvo.
@@ -342,12 +347,12 @@ O mapa começa vazio e **não há local inicial**: a IA cria os lugares quando a
 | `lorebook_update_entry` | Edita campos de uma entrada ou um trecho do conteúdo, com backup antes |
 | `lorebook_delete_entry` | Exclui uma entrada, com backup antes |
 | `lorebook_create_book` | Cria um lorebook vazio |
-| `system_info` | Mostra as regras: atributos, perícias, recursos, estatísticas, campos de habilidade e como funcionam |
-| `sheet_list` | Lista as fichas disponíveis no chat, com Vida, Mana, Defesa e habilidades |
+| `system_info` | Mostra as regras: atributos, perícias, recursos, estatísticas, características, campos de habilidade e como funcionam |
+| `sheet_list` | Lista as fichas disponíveis no chat, com Vida, Mana, Defesa, tags e habilidades; também só as de um papel ou de uma tag |
 | `sheet_read` | Lê uma ficha completa, com modificadores, totais e habilidades |
 | `sheet_create` | Cria a ficha de um NPC ou monstro (papel, ameaça, personalidade, segredo, habilidades, itens), ou um grupo de iguais, e pode vincular a um lorebook |
 | `bestiary` | Lista, lê, traz para o chat, guarda ou remove criaturas do bestiário |
-| `sheet_update` | Muda valores, poder (real e aparente), papel, ameaça, personalidade, bônus de estatística, notas e nome, ou vincula e desvincula a ficha de um lorebook |
+| `sheet_update` | Muda descrição, tags, características, valores, poder (real e aparente), papel, ameaça, personalidade, bônus de estatística, notas e nome, ou vincula e desvincula a ficha de um lorebook |
 | `transform` | Põe um personagem numa transformação, tira dela ou libera uma, com custo, duração e bônus. Só fica ligada se o seu sistema usa transformações |
 | `sheet_resource` | Dano, cura ou gasto de Vida, Mana etc. |
 | `sheet_ability` | Cria, edita ou remove uma habilidade de uma ficha |
@@ -373,6 +378,19 @@ O mapa começa vazio e **não há local inicial**: a IA cria os lugares quando a
 
 As configurações da extensão têm interruptores para o estúdio, a leitura de lorebooks, a edição de lorebooks, o sistema, o mapa e a campanha. O mapa tem mais dois: colocar o local atual no prompt e ativar as entradas de lorebook do local. A campanha tem mais dois: colocar o estado do jogo no prompt e incluir as missões nele.
 
+### Quanto isso ocupa no contexto
+
+As configurações mostram o tamanho aproximado de cada grupo de ferramentas. Com tudo ligado são uns 8.500 tokens por chamada; só com o sistema, uns 4.600. Desligar um grupo que você não usa economiza na hora.
+
+Desde a 0.14.0:
+
+- as descrições das ferramentas ficaram 28% menores, mesmo com campos novos;
+- as respostas vão para a IA em texto curto no lugar de JSON, com menos da metade do tamanho, e sem repetir o que não mudou;
+- a Skill foi dividida, e a IA lê só a parte do assunto;
+- no estado do jogo, quem tem o mesmo poder é agrupado (`Goblin 1, Goblin 2: 5 PDL`) e caídos ocupam uma palavra.
+
+**Tags e características** do jogador, dos aliados e de quem está no combate entram no estado do jogo. Há também a opção (desligada) **Tags e características ativam entradas de lorebook**: quem tem a tag `Konoha` ativa as entradas com essa palavra-chave, mesmo que ninguém fale dela.
+
 ## Onde ficam os dados
 
 - **No TauriTavern**, o estúdio, os sistemas salvos, o bestiário, a ficha do jogador, as fichas vinculadas a lorebooks e os backups ficam na pasta de dados do app, em `_tauritavern/extension-store/agent_studio/`. Tudo isso entra no backup do próprio TT.
@@ -393,6 +411,8 @@ Os lorebooks continuam sendo os arquivos normais do SillyTavern. O plugin só us
 
 Desde a 0.12.1 as ferramentas do plugin pedem textos curtos no lugar de listas aninhadas, para diminuir esse erro.
 
+**Palavras coladas** ("Rolagem dado6+2", "MãoPrincipal"): os espaços já faltam no texto que chega do modelo ou do provedor. O TauriTavern e este plugin mostram os pensamentos como vieram. Desde a 0.14.0 as ferramentas entendem nomes e dados colados, então a chamada funciona mesmo assim. Se o texto da história também vier colado, teste outro provedor, ou sem streaming.
+
 ## Limitações conhecidas
 
 - Um lorebook criado pelo Agent não é vinculado automaticamente a chat nem a personagem. O vínculo é feito no painel de World Info.
@@ -408,8 +428,9 @@ Desde a 0.12.1 as ferramentas do plugin pedem textos curtos no lugar de listas a
 
 ## Desenvolvimento
 
-- `node --test "dev/*.test.mjs"` roda os testes da lógica: estúdio, lorebooks, backups, registro das ferramentas, sistemas salvos, fichas, sistema de poder, transformações, formatos dos argumentos, NPCs e bestiário, condições, mapa, campanha, swipes e Skill. Eles usam simulações do SillyTavern e da API do TauriTavern 2.4.0.
+- `node --test "dev/*.test.mjs"` roda os testes da lógica: estúdio, lorebooks, backups, registro das ferramentas, sistemas salvos, fichas, sistema de poder, transformações, formatos dos argumentos, respostas em texto, tags e características, mudanças de ficha com IA, NPCs e bestiário, condições, mapa, campanha, swipes e Skill. Eles usam simulações do SillyTavern e da API do TauriTavern 2.4.0.
 - Ao mudar ferramentas, atualize o `skill/agent-studio/SKILL.md` e a `version` dele. O teste da Skill falha se alguma ferramenta não estiver citada lá.
+- `src/ai-text.js` transforma a resposta de cada ferramenta no texto que a IA lê. Uma ferramenta sem formato próprio usa um genérico; se algo falhar ali, a IA recebe o objeto JSON.
 - `dev/harness.html` é uma página de teste da interface fora do app. Para usar, sirva a pasta do projeto (por exemplo `python -m http.server`) e abra `/dev/harness.html`.
 - `docs/` guarda as anotações da pesquisa sobre o TauriTavern e o modo Agent.
 - No console do app, `AgentStudio` expõe os serviços para depuração, por exemplo `AgentStudio.bridge.registeredIds()`, `AgentStudio.system.readSheet()` e `AgentStudio.bestiary.list()`.

@@ -106,7 +106,7 @@ describe('habilidades', () => {
             stats: [],
         };
         const dice = scriptedDice(4, 6);
-        assert.deepEqual(rollExpression('2d6+FOR', view, () => dice()), { total: 13, detail: '2d6 (4+6) +FOR (+3) = 13' });
+        assert.deepEqual(rollExpression('2d6+FOR', view, () => dice()), { total: 13, detail: '2d6 (4+6) + FOR (+3) = 13' });
         assert.equal(rollExpression('1d8 + Destreza - 1', view, () => 5).total, 5);
         assert.equal(rollExpression('d4', view, () => 2).total, 2);
         assert.equal(rollExpression('atordoa o alvo', view, () => 1), null);

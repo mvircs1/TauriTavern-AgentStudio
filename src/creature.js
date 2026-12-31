@@ -112,7 +112,7 @@ export function basicAttack(definition, threatId) {
     };
 }
 
-const PROFILE_LIMITS = { type: 80, appearance: 1000, personality: 1000, goal: 600, secret: 2000 };
+const PROFILE_LIMITS = { description: 6000, type: 80, appearance: 1000, personality: 1000, goal: 600, secret: 2000 };
 export const PROFILE_FIELDS = Object.keys(PROFILE_LIMITS);
 
 export function normalizeProfile(profile) {

@@ -3,7 +3,7 @@
 // getWorldInfoNames, updateWorldInfoList, reloadWorldInfoEditor). Extras opcionais vêm de
 // world-info.js por import dinâmico; se o import falhar, há alternativas locais.
 
-import { clampInt, createSerialQueue, foldedIndexOf, foldText, generateId, locateFlexible, LOG_PREFIX, truncate } from './util.js';
+import { clampInt, compactName, createSerialQueue, foldedIndexOf, foldText, generateId, locateFlexible, LOG_PREFIX, truncate } from './util.js';
 
 const BACKUP_INDEX_TABLE = 'meta';
 const BACKUP_INDEX_KEY = 'backups';
@@ -28,7 +28,7 @@ export const LOGIC_NAMES = { 0: 'AND_ANY', 1: 'NOT_ALL', 2: 'NOT_ANY', 3: 'AND_A
 export const ROLE_NAMES = { 0: 'system', 1: 'user', 2: 'assistant' };
 
 // Cópia dos valores padrão de newWorldInfoEntryTemplate (SillyTavern 1.19), usada se o import falhar.
-const FALLBACK_TEMPLATE = Object.freeze({
+export const FALLBACK_TEMPLATE = Object.freeze({
     key: [], keysecondary: [], comment: '', content: '', constant: false, vectorized: false,
     selective: true, selectiveLogic: 0, addMemo: false, order: 100, position: 0, disable: false,
     ignoreBudget: false, excludeRecursion: false, preventRecursion: false,
@@ -324,6 +324,8 @@ export class LorebookService {
         const wanted = foldText(book.replace(/\.json$/i, ''));
         const sameName = names.filter(candidate => foldText(candidate) === wanted);
         if (sameName.length === 1) return sameName[0];
+        const glued = names.filter(candidate => compactName(candidate) === compactName(wanted));
+        if (glued.length === 1) return glued[0];
         const containing = names.filter(candidate => foldText(candidate).includes(wanted) || wanted.includes(foldText(candidate)));
         if (containing.length === 1) return containing[0];
         const similar = containing.slice(0, 5);

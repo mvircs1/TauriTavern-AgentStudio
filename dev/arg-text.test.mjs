@@ -168,8 +168,8 @@ describe('schemas leves', () => {
             const size = description.length + JSON.stringify(inputSchema).length;
             total += size;
             assert.ok(depth(inputSchema) <= 2, `${name}: aninhado demais`);
-            assert.ok(size < 5200, `${name}: ${size} caracteres`);
+            assert.ok(size < 4400, `${name}: ${size} caracteres`);
         }
-        assert.ok(total < 48000, `total: ${total} caracteres`);
+        assert.ok(total < 36000, `total: ${total} caracteres`);
     });
 });

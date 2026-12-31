@@ -83,7 +83,7 @@ describe('básicos', () => {
         const { call } = await setup({ dice: [7, 3, 18] });
         const damage = await call('roll_dice', { dice: '2d20+3', reason: 'queda' });
         assert.equal(damage.total, 13);
-        assert.match(damage.read_this, /^queda: 2d20\+3 = 13 \(2d20 \(7\+3\) \+3 = 13\)\. This number is final/);
+        assert.match(damage.read_this, /^queda: 2d20\+3 = 13 \(2d20 \(7\+3\) \+ 3 = 13\)\. This number is final/);
         await call('sheet_update', { attributes: [{ name: 'Força', score: 14 }] });
         const withSheet = await call('roll_dice', { expression: '1d20+FOR', sheet: 'Aria' });
         assert.equal(withSheet.total, 20);

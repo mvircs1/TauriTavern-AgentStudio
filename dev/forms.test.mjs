@@ -218,7 +218,7 @@ describe('poder escondido, desfazer e fichas antigas', () => {
     test('quem esconde o poder: a IA sabe o real e o aparente', async () => {
         const { call, prompt } = await simple();
         assert.match((await call('sheet_update', { power_shown: '5' })).power, /^1000 PDL \(esconde: aparenta ter 5\)/);
-        assert.match(await prompt(), /Aria 1000 PDL \(esconde: aparenta ter 5\)/);
+        assert.match(await prompt(), /Aria: 1000 PDL \(esconde: aparenta ter 5\)/);
         await call('sheet_update', { power: '+10%' });
         assert.equal((await call('sheet_update', { power_shown: 'none' })).power, '1100 PDL');
         await assert.rejects(call('sheet_update', { power_shown: 'fraco' }), /must be a number/);

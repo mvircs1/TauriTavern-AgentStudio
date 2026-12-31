@@ -4,6 +4,8 @@
 import { openCreatureForm, openCreatureGenerator } from './creature-dialogs.js';
 import { ROLES } from './creature.js';
 import { powerLabel } from './power.js';
+import { tagBadges } from './sheet-marks.js';
+import { traitsText } from './traits.js';
 import { askText, confirmDialog, shareText } from './ui.js';
 import { errorMessage, escapeHtml, foldText, LOG_PREFIX } from './util.js';
 
@@ -30,7 +32,7 @@ export class NpcView {
                 <div class="agst-sys-scroll">
                     <div class="agst-npc-toolbar" data-role="npc-toolbar"></div>
                     <div class="agst-npc-filters">
-                        <input type="search" class="text_pole" data-role="npc-filter" placeholder="Buscar por nome ou tipo…" aria-label="Buscar">
+                        <input type="search" class="text_pole" data-role="npc-filter" placeholder="Buscar por nome, tipo ou tag…" aria-label="Buscar">
                         <select class="text_pole" data-role="npc-role" aria-label="Filtrar por papel">
                             <option value="">Todos os papéis</option>
                             ${Object.entries(ROLES).map(([id, role]) => `<option value="${id}">${escapeHtml(role.plural)}</option>`).join('')}
@@ -141,7 +143,7 @@ export class NpcView {
         const wanted = foldText(this.filter).trim();
         const shown = all
             .filter(npc => !this.role || npc.role === this.role)
-            .filter(npc => !wanted || foldText(`${npc.name} ${npc.profile.type}`).includes(wanted));
+            .filter(npc => !wanted || foldText(`${npc.name} ${npc.profile.type} ${npc.tags.join(' ')} ${traitsText(npc.traits)}`).includes(wanted));
         if (!shown.length) {
             const empty = all.length ? 'Nada com esse filtro.'
                 : chat ? (this.data.hasChat ? 'Nenhum NPC neste chat ainda. Crie um, traga do bestiário ou deixe a IA criar durante a história.' : 'Abra um chat para ver os NPCs dele.')
@@ -187,6 +189,7 @@ export class NpcView {
             npc.location === 'lorebook' ? `<span class="agst-badge" title="Ficha vinculada a ${escapeHtml(npc.link?.book ?? 'um lorebook')}: vale em todo chat com ele"><i class="fa-solid fa-link"></i> lorebook</span>` : '',
             place ? `<span class="agst-badge"><i class="fa-solid fa-location-dot"></i> ${escapeHtml(place)}</span>` : '',
             npc.attitude ? `<span class="agst-badge">${escapeHtml(npc.attitude)}</span>` : '',
+            tagBadges(npc),
             ...npc.conditions.map(condition => `<span class="agst-badge agst-badge-accent">${escapeHtml(condition.name)}</span>`),
         ].join('');
         const lifeHtml = life ? `
@@ -223,7 +226,8 @@ export class NpcView {
         return `
             <article class="agst-npc">
                 ${this.headHtml(npc)}
-                ${npc.profile.appearance ? `<div class="agst-npc-text">${escapeHtml(npc.profile.appearance)}</div>` : ''}
+                ${npc.tags.length ? `<div class="agst-npc-badges">${tagBadges(npc)}</div>` : ''}
+                ${npc.profile.appearance || npc.profile.description ? `<div class="agst-npc-text">${escapeHtml(npc.profile.appearance || npc.profile.description)}</div>` : ''}
                 ${life ? `<div class="agst-muted">${escapeHtml(life.name)} ${life.max}</div>` : ''}
                 ${this.kitHtml(npc)}
                 <div class="agst-card-actions">
@@ -264,6 +268,11 @@ export class NpcView {
                 },
             };
             switch (action) {
+                case 'filter-tag':
+                    this.filter = foldText(this.filter) === foldText(button.dataset.tag) ? '' : button.dataset.tag;
+                    this.container.querySelector('[data-role="npc-filter"]').value = this.filter;
+                    this.renderList();
+                    break;
                 case 'open':
                     this.openSheet(id);
                     return;

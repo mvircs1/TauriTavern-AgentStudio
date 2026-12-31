@@ -3,6 +3,7 @@
 
 import { DEFAULT_DICE, normalizeDice, withPreset } from './dice.js';
 import { normalizePower } from './power.js';
+import { splitList } from './traits.js';
 
 export const KINDS = Object.freeze({
     attributes: 'attributes',
@@ -12,6 +13,7 @@ export const KINDS = Object.freeze({
     abilityFields: 'abilityFields',
     trainingLevels: 'trainingLevels',
     slots: 'slots',
+    traits: 'traits',
 });
 
 /** Listas que aparecem juntas como alvo de testes, bônus e condições: os ids delas não podem se repetir. */
@@ -65,6 +67,8 @@ export const DEFAULT_SYSTEM = Object.freeze({
         { id: 'veterano', name: 'Veterano', description: '', bonus: 4 },
         { id: 'especialista', name: 'Especialista', description: '', bonus: 6 },
     ],
+    // Características que toda ficha tem (Afinidades, Clã, Vila...), com sugestões. Quem cria é o usuário.
+    traits: [],
     // Partes do corpo onde itens podem ser equipados (o resto fica na mochila).
     slots: [
         { id: 'cabeca', name: 'Cabeça', description: 'Chapéus, elmos, máscaras, óculos.' },
@@ -114,6 +118,7 @@ export function normalizeDefinition(stored) {
             ? clean(stored.trainingLevels, item => ({ bonus: Number.isFinite(item.bonus) ? item.bonus : 0 }))
             : base.trainingLevels,
         slots: Array.isArray(stored.slots) ? clean(stored.slots, () => ({})) : base.slots,
+        traits: clean(stored.traits, item => ({ options: splitList(item.options) })),
     };
 }
 
@@ -143,7 +148,7 @@ export function definitionFromPlan(plan) {
         version: 1,
         defaultScore: intOr(source.default_score ?? source.defaultScore, 10, 0, 99),
         currency: clip(source.currency, 30) || DEFAULT_SYSTEM.currency,
-        attributes: [], skills: [], resources: [], stats: [], abilityFields: [], trainingLevels: [], slots: [],
+        attributes: [], skills: [], resources: [], stats: [], abilityFields: [], trainingLevels: [], slots: [], traits: [],
         dice: withPreset(source.dice),
         power: normalizePower(source.power ? { enabled: true, ...source.power } : null),
     };
@@ -176,6 +181,7 @@ export function definitionFromPlan(plan) {
     fill('abilityFields', source.ability_fields ?? source.abilityFields);
     fill('trainingLevels', source.training_levels ?? source.trainingLevels, item => ({ bonus: intOr(item.bonus, 0, -100, 1000) }));
     fill('slots', source.body_slots ?? source.slots);
+    fill('traits', source.traits ?? source.characteristics, item => ({ options: splitList(item.options) }));
     // Perícias e estatísticas padrão podem apontar para atributos que este sistema não tem.
     const known = new Set(definition.attributes.map(item => item.id));
     for (const item of [...definition.skills, ...definition.stats]) if (item.attribute && !known.has(item.attribute)) item.attribute = null;

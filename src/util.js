@@ -129,6 +129,11 @@ export function foldText(value) {
         .trim();
 }
 
+/** Como foldText, mas sem espaços nem pontuação: "Mão principal" e "MãoPrincipal" ficam iguais. */
+export function compactName(value) {
+    return foldText(value).replace(/[\s\-_'’.,:]+/g, '');
+}
+
 /**
  * Como foldText, mas preservando o comprimento do texto (já em NFC), para que uma posição achada no
  * texto "dobrado" sirva também no texto original (snippets de busca).

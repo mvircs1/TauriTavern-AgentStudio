@@ -6,10 +6,13 @@ import { DICE_PRESETS } from './dice.js';
 import { openFormEditor, openPowerGenerator, readChosenEffect } from './power-dialogs.js';
 import { formatEffect } from './power-number.js';
 import { powerTabHtml, readPowerForm, sheetPowerHtml } from './power-panel.js';
+import { findAbout, openSheetAssistant } from './sheet-dialogs.js';
+import { tagsHtml, traitsHtml } from './sheet-marks.js';
 import { exportSystem, importSystem, openNewSystem, openRest, openSystemGenerator } from './system-dialogs.js';
 import { abbreviation, ATTITUDES, formatModifier, ITEM_KINDS, itemLabel, KINDS } from './system.js';
+import { splitList } from './traits.js';
 import { confirmDialog, promptText } from './ui.js';
-import { errorMessage, escapeHtml, LOG_PREFIX } from './util.js';
+import { errorMessage, escapeHtml, foldText, LOG_PREFIX } from './util.js';
 
 const KIND_ICONS = { weapon: 'fa-khanda', armor: 'fa-shield-halved', consumable: 'fa-flask', tool: 'fa-screwdriver-wrench' };
 
@@ -21,8 +24,10 @@ const KIND_LABELS = {
     abilityFields: { title: 'Campos de habilidade', single: 'campo de habilidade' },
     trainingLevels: { title: 'Níveis de treinamento', single: 'nível de treinamento' },
     slots: { title: 'Partes do corpo (equipamento)', single: 'parte do corpo' },
+    traits: { title: 'Características', single: 'característica' },
 };
 const KIND_HINTS = {
+    traits: 'O que toda ficha tem além dos números: Afinidades, Clã, Vila, Raça… Cada uma aceita vários valores, e as sugestões viram botões na ficha. A IA lê e preenche.',
     trainingLevels: 'Escolhidos em cada perícia da ficha. O bônus soma no teste (ex.: Treinado +5, Veterano +10, Especialista +15).',
     slots: 'Onde os itens podem ser equipados. O bônus de um item só vale enquanto ele está equipado; o resto fica na mochila.',
     stats: 'Valores derivados: base + modificador do atributo + bônus da ficha. A marcada como Defesa é a CD dos ataques contra o personagem.',
@@ -30,6 +35,7 @@ const KIND_HINTS = {
 };
 const LOCATION_LABELS = { player: 'Jogador', chat: 'NPC deste chat', lorebook: 'NPC de lorebook', bestiary: 'Modelo do bestiário' };
 const PROFILE_LABELS = {
+    description: ['Descrição', 'Quem é, de onde veio, como vive'],
     appearance: ['Aparência', 'O que os outros veem'],
     personality: ['Personalidade', 'Como age e fala'],
     goal: ['O que quer', 'Objetivo, desejo ou medo'],
@@ -57,6 +63,10 @@ export class SystemView {
         this.editing = null;
         /** id da habilidade em edição na ficha aberta ('new' para uma nova). */
         this.editingAbility = null;
+        /** Formulário de nova característica aberto. */
+        this.addingTrait = false;
+        /** Ficha como era antes da última mudança com IA, para desfazer. */
+        this.beforeAi = null;
         /** id do item em edição na ficha aberta ('new' para um novo). */
         this.editingItem = null;
         this.data = null;
@@ -100,6 +110,7 @@ export class SystemView {
         this.editing = null;
         this.editingAbility = null;
         this.editingItem = null;
+        this.addingTrait = false;
     }
 
     isTyping() {
@@ -109,7 +120,7 @@ export class SystemView {
 
     /** Atualização vinda de fora (ex.: a IA mudou a Vida). Não atrapalha quem está digitando. */
     refresh() {
-        if (this.isTyping() || this.editing || this.editingAbility || this.editingItem) {
+        if (this.isTyping() || this.editing || this.editingAbility || this.editingItem || this.addingTrait) {
             this.pendingRefresh = true;
             return;
         }
@@ -187,6 +198,7 @@ export class SystemView {
             let badge = '';
             if (kind === KINDS.skills) badge = `<span class="agst-badge">${escapeHtml(attributeName(item.attribute) ?? 'sem atributo')}</span>`;
             if (kind === KINDS.resources) badge = `<span class="agst-badge">máx. padrão ${item.defaultMax}</span>`;
+            if (kind === KINDS.traits) badge = item.options.map(option => `<span class="agst-badge">${escapeHtml(option)}</span>`).join('');
             if (kind === KINDS.trainingLevels) badge = `<span class="agst-badge agst-badge-accent">${formatModifier(item.bonus)}</span>`;
             if (kind === KINDS.stats) {
                 const formula = [String(item.base), attributeName(item.attribute)].filter(Boolean).join(' + ');
@@ -223,6 +235,9 @@ export class SystemView {
             const bonusInput = kind === KINDS.trainingLevels
                 ? `<label class="agst-sys-inline">Bônus <input type="number" class="text_pole agst-number" data-form="bonus" value="${item?.bonus ?? 5}"></label>`
                 : '';
+            const optionsInput = kind === KINDS.traits
+                ? `<input type="text" class="text_pole" data-form="options" maxlength="2000" placeholder="Sugestões, separadas por vírgula (opcional): Fogo, Vento, Elétrico" value="${escapeHtml(item?.options.join(', ') ?? '')}">`
+                : '';
             const statInputs = kind === KINDS.stats
                 ? `<label class="agst-sys-inline">Valor base <input type="number" class="text_pole agst-number" data-form="base" value="${item?.base ?? 0}"></label>
                    <label class="checkbox_label"><input type="checkbox" data-form="defense"${item?.defense ? ' checked' : ''}> <span>É a Defesa (CD dos ataques contra o personagem)</span></label>`
@@ -230,7 +245,7 @@ export class SystemView {
             return `
                 <div class="agst-sys-form" data-kind="${kind}" data-item="${escapeHtml(item?.id ?? 'new')}">
                     <input type="text" class="text_pole" data-form="name" maxlength="60" placeholder="Nome" value="${escapeHtml(item?.name ?? '')}">
-                    ${kind === KINDS.stats ? statInputs : ''}${attributeSelect}${maxInput}${bonusInput}
+                    ${kind === KINDS.stats ? statInputs : ''}${attributeSelect}${maxInput}${bonusInput}${optionsInput}
                     <textarea class="text_pole" data-form="description" rows="3" placeholder="Descrição: a IA lê isto para saber quando usar">${escapeHtml(item?.description ?? '')}</textarea>
                     <div class="agst-sys-form-actions">
                         <button type="button" class="menu_button menu_button_icon" data-sys-action="save-item"><i class="fa-solid fa-check"></i><span>Salvar</span></button>
@@ -267,6 +282,7 @@ export class SystemView {
                 ${section(KINDS.trainingLevels)}
                 ${section(KINDS.resources)}
                 ${section(KINDS.stats)}
+                ${section(KINDS.traits)}
                 ${section(KINDS.abilityFields)}
                 ${section(KINDS.slots)}
                 <div class="agst-sys-note agst-muted">
@@ -455,6 +471,7 @@ export class SystemView {
             defaultMax: value('defaultMax'),
             base: value('base'),
             bonus: value('bonus'),
+            options: value('options'),
             defense: form.querySelector('[data-form="defense"]')?.checked === true,
         });
         this.editing = null;
@@ -605,6 +622,11 @@ export class SystemView {
                         <input type="text" class="text_pole agst-sheet-name" data-sheet-field="name" maxlength="60" value="${escapeHtml(selected.name)}" aria-label="Nome">
                         <span class="agst-badge">${LOCATION_LABELS[selected.location]}</span>
                     </div>
+                    ${tagsHtml(selected, [...new Set(sheets.flatMap(sheet => sheet.tags))])}
+                    <div class="agst-sys-form-actions agst-sheet-tools">
+                        <button type="button" class="menu_button menu_button_icon" data-sys-action="sheet-ai" title="Descreva o que quer e a IA muda a ficha, com prévia"><i class="fa-solid fa-wand-magic-sparkles"></i><span>Mexer com IA</span></button>
+                        ${this.beforeAi?.id === selected.id ? '<button type="button" class="menu_button menu_button_icon" data-sys-action="sheet-ai-undo" title="A ficha volta a ser o que era antes da IA mexer"><i class="fa-solid fa-rotate-left"></i><span>Desfazer IA</span></button>' : ''}
+                    </div>
                     ${this.profileHtml(selected)}
                     <div class="agst-sheet-extra">
                         <label class="agst-money" title="Dinheiro (${escapeHtml(selected.currency)})"><i class="fa-solid fa-coins"></i>
@@ -628,6 +650,7 @@ export class SystemView {
                     </div>
                     <div class="agst-res-list">${resources || '<div class="agst-muted">Nenhum recurso nas regras.</div>'}</div>
                     ${this.conditionsHtml(selected, definition)}
+                    ${traitsHtml(selected, { adding: this.addingTrait })}
                     ${sheetPowerHtml(selected)}
                     ${stats ? `<h5>Estatísticas</h5><div class="agst-attr-grid">${stats}</div>` : ''}
                     <h5>Atributos</h5>
@@ -650,23 +673,27 @@ export class SystemView {
             </div>`;
     }
 
-    /** NPCs: papel, ameaça, tipo e quem é a pessoa ou criatura. */
+    /** Papel e ameaça (NPCs) e quem é a pessoa ou criatura. */
     profileHtml(sheet) {
-        if (sheet.location === 'player') return '';
+        const player = sheet.location === 'player';
         // Fechado por padrão, com uma amostra: no jogo, a Vida e os ataques vêm primeiro.
-        const sample = sheet.profile.personality || sheet.profile.appearance || sheet.profile.goal || 'aparência, personalidade, objetivo, segredo';
+        const { profile } = sheet;
+        const sample = profile.description || profile.personality || profile.appearance || profile.goal || (player ? 'descrição, aparência, personalidade' : 'descrição, personalidade, objetivo, segredo');
+        const fields = Object.entries(PROFILE_LABELS).filter(([field]) => !(player && field === 'secret'));
+        const type = `<label>Tipo <input type="text" class="text_pole" data-sheet-field="profile" data-profile="type" maxlength="80" placeholder="${player ? 'ninja, elfa, mercenário…' : 'ferreiro, fera, morto-vivo…'}" value="${escapeHtml(profile.type)}"></label>`;
         return `
-            <div class="agst-ability-grid agst-npc-profile">
+            ${player ? '' : `<div class="agst-ability-grid agst-npc-profile">
                 <label>Papel <select class="text_pole" data-sheet-field="role">${roleOptions(sheet.role)}</select></label>
                 <label title="Trocar refaz atributos, Vida, defesa e treinamento">Ameaça <select class="text_pole" data-sheet-field="threat">${threatOptions(sheet.threat)}</select></label>
-                <label>Tipo <input type="text" class="text_pole" data-sheet-field="profile" data-profile="type" maxlength="80" placeholder="ferreiro, fera, morto-vivo…" value="${escapeHtml(sheet.profile.type)}"></label>
-            </div>
+                ${type}
+            </div>`}
             <details class="agst-npc-details" data-role="profile-details"${this.profileOpen ? ' open' : ''}>
                 <summary>Quem é <span class="agst-muted">${escapeHtml(sample)}</span></summary>
-                ${Object.entries(PROFILE_LABELS).map(([field, [label, hint]]) => `
+                ${player ? type : ''}
+                ${fields.map(([field, [label, hint]]) => `
                     <label class="agst-field">${label}
-                        <textarea class="text_pole" data-sheet-field="profile" data-profile="${field}" rows="2" placeholder="${hint}">${escapeHtml(sheet.profile[field])}</textarea>
-                    </label>`).join('')}
+                        <textarea class="text_pole" data-sheet-field="profile" data-profile="${field}" rows="${field === 'description' ? 5 : 2}" placeholder="${hint}">${escapeHtml(profile[field])}</textarea>
+                    </label>${field === 'description' ? `<button type="button" class="menu_button menu_button_icon agst-about" data-sys-action="about-fill"><i class="fa-solid fa-file-import"></i><span>Trazer ${player ? 'da persona' : sheet.link ? 'do lorebook' : 'do card'}</span></button>` : ''}`).join('')}
             </details>`;
     }
 
@@ -1120,6 +1147,73 @@ export class SystemView {
                     await this.render();
                     break;
                 }
+                case 'sheet-ai':
+                    await openSheetAssistant({
+                        system: this.system, lore: this.lore,
+                        sheet: this.data.sheets.find(sheet => sheet.id === this.selectedId),
+                        onDone: async ({ before }) => {
+                            this.beforeAi = before;
+                            await this.render();
+                            this.afterAiStamp = this.data.sheets.find(sheet => sheet.id === before.id)?.updatedAt;
+                        },
+                    });
+                    break;
+                case 'sheet-ai-undo': {
+                    const changedSince = this.data.sheets.find(sheet => sheet.id === this.selectedId)?.updatedAt !== this.afterAiStamp;
+                    if (changedSince && !(await confirmDialog('Desfazer também o que veio depois?', 'A ficha mudou depois da IA mexer nela (Vida, itens, edições suas). Tudo volta ao que era antes.'))) return;
+                    const name = await this.system.restoreSheet(this.beforeAi);
+                    this.beforeAi = null;
+                    toastr.success(`${name} voltou a ser como era antes da IA mexer.`);
+                    await this.render();
+                    break;
+                }
+                case 'about-fill': {
+                    const sheet = this.data.sheets.find(entry => entry.id === this.selectedId);
+                    const about = await findAbout(sheet);
+                    if (!about) {
+                        toastr.info(sheet.location === 'player' ? 'Sua persona está sem descrição.' : `Não achei um texto pronto sobre ${sheet.name}.`);
+                        return;
+                    }
+                    if (sheet.profile.description && !(await confirmDialog('Trocar a descrição?', `O texto ${about.from} entra no lugar do que está escrito.`))) return;
+                    await this.system.updateSheet(sheet.id, { description: about.text });
+                    await this.render();
+                    break;
+                }
+                case 'tag-remove': {
+                    const { tags } = this.data.sheets.find(sheet => sheet.id === this.selectedId);
+                    await this.system.updateSheet(this.selectedId, { tags: tags.filter(tag => tag !== button.dataset.tag) });
+                    await this.render();
+                    break;
+                }
+                case 'trait-new':
+                case 'trait-cancel':
+                    this.addingTrait = action === 'trait-new';
+                    await this.render();
+                    this.body.querySelector('[data-trait-field="name"]')?.focus();
+                    break;
+                case 'trait-save': {
+                    const field = name => this.body.querySelector(`[data-trait-field="${name}"]`).value.trim();
+                    if (!field('name') || !splitList(field('values')).length) {
+                        toastr.info('Preencha o nome e pelo menos um valor. Para uma palavra solta, use as tags.');
+                        return;
+                    }
+                    await this.system.updateSheet(this.selectedId, { traits: [{ name: field('name'), values: field('values') }] });
+                    this.addingTrait = false;
+                    await this.render();
+                    break;
+                }
+                case 'trait-delete':
+                    await this.system.updateSheet(this.selectedId, { traits: [{ name: button.dataset.trait, values: '' }] });
+                    await this.render();
+                    break;
+                case 'trait-option': {
+                    const { trait: name, option } = button.dataset;
+                    const { values } = this.data.sheets.find(sheet => sheet.id === this.selectedId).traits.find(trait => trait.name === name);
+                    const left = values.filter(value => foldText(value) !== foldText(option));
+                    await this.system.updateSheet(this.selectedId, { traits: [{ name, values: left.length === values.length ? [...values, option] : left }] });
+                    await this.render();
+                    break;
+                }
                 case 'res-delta':
                     await this.system.adjustResource(this.selectedId, { resource: button.dataset.res, delta: Number(button.dataset.delta) });
                     await this.render();
@@ -1346,6 +1440,8 @@ export class SystemView {
                 target.closest('.agst-item-form').dataset.kind = target.value;
                 return;
             }
+            // Uma tag nova só conta se a pessoa escreveu algo.
+            if (target.dataset.sheetField === 'tag-add' && !target.value.trim()) return;
             // Campos do formulário de habilidade só valem ao tocar em Salvar.
             if (target.closest('.agst-ability-form') || target.closest('.agst-sys-form')) return;
             if (target.matches('[data-role="link-book"]')) {
@@ -1369,6 +1465,8 @@ export class SystemView {
                 return;
             }
             const changes = {
+                'tag-add': { tags: [...this.data.sheets.find(sheet => sheet.id === this.selectedId)?.tags ?? [], ...splitList(value)] },
+                trait: { traits: [{ name: id, values: value }] },
                 power: { power: [{ id, value }] },
                 'power-shown': { powerShown: value || 'none' },
                 role: { role: value },

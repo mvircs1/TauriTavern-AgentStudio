@@ -7,10 +7,11 @@ import { normalizeForms } from './power-forms.js';
 import { parseEffect } from './power-number.js';
 import { definitionFromPlan } from './system-definition.js';
 import { findByName, ITEM_KINDS } from './system.js';
+import { splitList } from './traits.js';
 
-const LANGUAGE = 'Write every name and text in the language of the user\'s request (Portuguese if unsure).';
+export const LANGUAGE = 'Write every name and text in the language of the user\'s request (Portuguese if unsure).';
 
-function messages(system, parts) {
+export function messages(system, parts) {
     return [
         { role: 'system', content: system },
         { role: 'user', content: [...parts.filter(Boolean), 'Now reply with the JSON object only.'].join('\n\n') },
@@ -32,9 +33,10 @@ const SYSTEM_FORMAT = `Reply with ONLY one JSON object, no commentary, in this s
   "stats": [{ "name": "Defesa", "description": "...", "base": 10, "attribute": "attribute name or null", "is_defense": true }],
   "ability_fields": [{ "name": "Alcance", "description": "..." }],
   "body_slots": [{ "name": "Cabeça", "description": "..." }],
+  "traits": [{ "name": "Afinidades", "description": "what it means", "options": ["Fogo", "Vento"] }],
   "power": { "name": "Poder de Luta", "unit": "PDL", "view": "number | chart | bars", "total": "sum | average | highest | none", "forms": true, "description": "how the narrator should use it", "fields": [{ "name": "...", "max": 5 }], "tiers": [{ "name": "...", "min": 0 }], "transformations": [{ "name": "...", "total": "x50", "description": "..." }] }
 }
-"power" is optional: include it only if the user asks for a power rating or the setting has one (power levels, databook charts, ranks). "max": null means no limit; "chart" needs 3 or more fields; "forms" true if there are transformations; "total" of each one is how it changes the power: "x50", "+1000" or "+30%".
+"traits" are characteristics every sheet has besides the numbers (clan, elemental affinities, village, race): 0 to 5, only the ones the setting needs. "power" is optional: include it only if the user asks for a power rating or the setting has one (power levels, databook charts, ranks). "max": null means no limit; "chart" needs 3 or more fields; "forms" true if there are transformations; "total" of each one is how it changes the power: "x50", "+1000" or "+30%".
 Rules for "dice": countMode "attribute" rolls as many dice as the attribute value (then use attributeBonus "none" and attributes from 0 to 5); countMode "fixed" always rolls fixedCount dice. attributeBonus "modifier" adds (score - 10) / 2, "value" adds the score itself. naturalRule "auto" means a natural 20 always succeeds and a natural 1 always fails.
 The FIRST resource must be the life/health one. Exactly one stat has is_defense true (the difficulty to hit the character). default_score is the starting value of every attribute and must fit the dice. There are no levels or XP. Use 3 to 8 attributes, 8 to 30 skills, 3 or 4 training levels, 1 to 5 resources.`;
 
@@ -63,6 +65,7 @@ export function planOfDefinition(definition) {
         resources: definition.resources.map(item => ({ ...base(item), default_max: item.defaultMax })),
         stats: definition.stats.map(item => ({ ...base(item), base: item.base, attribute: attributeName(item.attribute), is_defense: item.defense })),
         ability_fields: definition.abilityFields.map(base),
+        traits: definition.traits.map(item => ({ ...base(item), options: item.options })),
         body_slots: definition.slots.map(base),
         ...(definition.power.enabled ? { power: definition.power } : {}),
     };
@@ -170,6 +173,8 @@ const CREATURE_FORMAT = `Reply with ONLY one JSON object, no commentary, in this
       "goal": "what they want",
       "secret": "hidden truth only the narrator knows (or empty)",
       "attitude": "hostil | desconfiado | neutro | amigável | aliado",
+      "tags": ["1 to 3 short labels: village, faction, rank"],
+      "traits": [{ "name": "characteristic name", "values": ["..."] }],
       "attributes": [{ "name": "attribute name", "score": 0 }],
       "skills": [{ "name": "skill name", "training": "training level name" }],
       "abilities": [{ "name": "...", "description": "...", "cost": 0, "cost_resource": "resource name", "check": "skill or attribute name", "effect": "2d6 or text", "effect_mode": "damage | heal | none" }],
@@ -191,7 +196,7 @@ export function buildCreatureMessages({ definition, prompt, count = 3, lore = ''
         [
             `# What the user wants\n${prompt}`,
             `# How many\n${count}`,
-            `# Rules in use\nAttributes: ${names(definition.attributes)} (${scale})\nSkills: ${names(definition.skills)}\nTraining levels: ${definition.trainingLevels.map(level => `${level.name} (+${level.bonus})`).join(', ') || '(none)'}\nResources: ${definition.resources.map(item => `${item.name} (typical max ${item.defaultMax})`).join(', ')}\nStats: ${names(definition.stats)}\nBody slots: ${names(definition.slots)}`,
+            `# Rules in use\nAttributes: ${names(definition.attributes)} (${scale})\nSkills: ${names(definition.skills)}\nTraining levels: ${definition.trainingLevels.map(level => `${level.name} (+${level.bonus})`).join(', ') || '(none)'}\nResources: ${definition.resources.map(item => `${item.name} (typical max ${item.defaultMax})`).join(', ')}\nStats: ${names(definition.stats)}\nBody slots: ${names(definition.slots)}${definition.traits.length ? `\nCharacteristics ("traits"): ${definition.traits.map(trait => `${trait.name}${trait.options.length ? ` (e.g. ${trait.options.join(', ')})` : ''}`).join('; ')}` : '\nNo characteristics: leave "traits" out'}`,
             definition.power.enabled ? `# Power system\nAlso give every creature "power": [{ "name": "value name", "value": 0 }], plain numbers without separators, coherent with the ones below.\n${JSON.stringify(powerInfo(definition.power))}${powers.length ? `\nExisting characters: ${powers.join('; ')}` : ''}` : null,
             lore ? `# Lore\n${lore}` : null,
             existing.length ? `# Already existing (do not repeat)\n${existing.join(', ')}` : null,
@@ -200,7 +205,7 @@ export function buildCreatureMessages({ definition, prompt, count = 3, lore = ''
 }
 
 /** {"Força": 14} ou [{ name, score }] → lista. */
-function toList(value, valueKey) {
+export function toList(value, valueKey) {
     if (Array.isArray(value)) return value.filter(item => item && typeof item === 'object');
     if (value && typeof value === 'object') {
         return Object.entries(value).map(([name, item]) => (item && typeof item === 'object' ? { name, ...item } : { name, [valueKey]: item }));
@@ -209,7 +214,53 @@ function toList(value, valueKey) {
 }
 
 const DAMAGE = /^[\s\dd+\-a-zÀ-ÿ]+$/i;
-const isNumber = value => value !== null && value !== '' && Number.isFinite(Number(value));
+export const isNumber = value => value !== null && value !== '' && Number.isFinite(Number(value));
+
+/** known(lista, nome, rótulo) → o nome certo nas regras, ou null com um aviso. */
+export function knownIn(report) {
+    return (list, name, label) => {
+        if (!name) return null;
+        const found = findByName(list, name);
+        if (!found) report(`${label} "${name}"`);
+        return found?.name ?? null;
+    };
+}
+
+const checksOf = definition => [...definition.skills, ...definition.attributes, ...definition.stats];
+
+/** Uma habilidade da resposta da IA no formato do SystemService. */
+export function cleanAbility(entry, definition, known) {
+    return {
+        name: entry.name,
+        description: entry.description,
+        cost: isNumber(entry.cost) ? Math.max(0, Math.trunc(Number(entry.cost))) : 0,
+        costResource: findByName(definition.resources, entry.cost_resource)?.name,
+        check: known(checksOf(definition), entry.check, 'teste'),
+        effect: entry.effect,
+        effectMode: entry.effect_mode,
+        fields: toList(entry.fields, 'value').map(field => ({ name: findByName(definition.abilityFields, field.name)?.name, value: field.value })).filter(field => field.name),
+    };
+}
+
+/** Um item da resposta da IA no formato do SystemService. */
+export function cleanItem(entry, definition, known) {
+    const kind = ITEM_KINDS[entry.kind] ? entry.kind : entry.damage ? 'weapon' : 'other';
+    const result = { name: entry.name, description: entry.description, kind };
+    if (isNumber(entry.quantity)) result.quantity = Math.max(1, Math.trunc(Number(entry.quantity)));
+    if (isNumber(entry.value)) result.value = Math.max(0, Math.trunc(Number(entry.value)));
+    if (String(entry.slot ?? '').toLowerCase() === 'natural') result.slot = 'natural';
+    else if (entry.slot) result.slot = findByName(definition.slots, entry.slot)?.name ?? null;
+    if (kind === 'weapon') {
+        result.attack = known(checksOf(definition), entry.attack, 'teste') ?? attackCheckOf(definition)?.name ?? null;
+        result.damage = entry.damage && DAMAGE.test(entry.damage) ? entry.damage : '1d6';
+        result.damageType = entry.damage_type;
+        result.range = entry.range;
+    }
+    if (entry.effect) Object.assign(result, { effect: entry.effect, effectMode: entry.effect_mode, effectResource: findByName(definition.resources, entry.effect_resource)?.name });
+    const target = entry.bonus_target ? findByName([...definition.stats, ...definition.skills], entry.bonus_target) : null;
+    if (target && isNumber(entry.bonus_value)) Object.assign(result, { bonusTarget: target.name, bonusValue: Math.min(50, Math.max(-50, Number(entry.bonus_value))) });
+    return result;
+}
 
 /**
  * Transforma a resposta da IA em entradas para SystemService.createSheet / BestiaryService.create. O que
@@ -218,18 +269,16 @@ const isNumber = value => value !== null && value !== '' && Number.isFinite(Numb
 export function creaturesFromPlan(plan, definition) {
     const raw = Array.isArray(plan?.creatures) ? plan.creatures : Array.isArray(plan?.npcs) ? plan.npcs : plan?.name ? [plan] : [];
     const problems = [];
-    const checks = [...definition.skills, ...definition.attributes, ...definition.stats];
     const creatures = raw.filter(item => item && typeof item.name === 'string' && item.name.trim()).slice(0, 20).map(item => {
         const skip = what => { problems.push(`${item.name}: ${what} não existe nas suas regras, ignorei.`); return null; };
-        const known = (list, name, label) => {
-            if (!name) return null;
-            const found = findByName(list, name);
-            return found ? found.name : skip(`${label} "${name}"`);
-        };
+        const known = knownIn(skip);
         const input = { name: item.name.trim(), role: parseRole(item.role) ?? 'npc', threat: parseThreat(item.threat) ?? 'common' };
         for (const field of PROFILE_FIELDS) if (item[field]) input[field] = String(item[field]);
         if (item.attitude) input.attitude = String(item.attitude);
         if (item.notes) input.notes = String(item.notes);
+        if (item.tags) input.tags = splitList(item.tags);
+        const traits = toList(item.traits, 'values').filter(entry => entry.name);
+        if (traits.length) input.traits = traits.map(entry => ({ name: entry.name, values: splitList(entry.values ?? entry.value) }));
         if (isNumber(item.money) && Number(item.money) > 0) input.money = Math.trunc(Number(item.money));
 
         input.attributes = toList(item.attributes, 'score')
@@ -255,33 +304,8 @@ export function creaturesFromPlan(plan, definition) {
                 }
             });
         }
-        input.abilities = toList(item.abilities, 'description').filter(entry => entry.name).slice(0, 20).map(entry => ({
-            name: entry.name,
-            description: entry.description,
-            cost: isNumber(entry.cost) ? Math.max(0, Math.trunc(Number(entry.cost))) : 0,
-            costResource: findByName(definition.resources, entry.cost_resource)?.name,
-            check: known(checks, entry.check, 'teste'),
-            effect: entry.effect,
-            effectMode: entry.effect_mode,
-        }));
-        input.items = toList(item.items, 'description').filter(entry => entry.name).slice(0, 30).map(entry => {
-            const kind = ITEM_KINDS[entry.kind] ? entry.kind : entry.damage ? 'weapon' : 'other';
-            const result = { name: entry.name, description: entry.description, kind };
-            if (isNumber(entry.quantity)) result.quantity = Math.max(1, Math.trunc(Number(entry.quantity)));
-            if (isNumber(entry.value)) result.value = Math.max(0, Math.trunc(Number(entry.value)));
-            if (String(entry.slot ?? '').toLowerCase() === 'natural') result.slot = 'natural';
-            else if (entry.slot) result.slot = findByName(definition.slots, entry.slot)?.name ?? null;
-            if (kind === 'weapon') {
-                result.attack = known(checks, entry.attack, 'teste') ?? attackCheckOf(definition)?.name ?? null;
-                result.damage = entry.damage && DAMAGE.test(entry.damage) ? entry.damage : '1d6';
-                result.damageType = entry.damage_type;
-                result.range = entry.range;
-            }
-            if (entry.effect) Object.assign(result, { effect: entry.effect, effectMode: entry.effect_mode, effectResource: findByName(definition.resources, entry.effect_resource)?.name });
-            const target = entry.bonus_target ? findByName([...definition.stats, ...definition.skills], entry.bonus_target) : null;
-            if (target && isNumber(entry.bonus_value)) Object.assign(result, { bonusTarget: target.name, bonusValue: Math.min(50, Math.max(-50, Number(entry.bonus_value))) });
-            return result;
-        });
+        input.abilities = toList(item.abilities, 'description').filter(entry => entry.name).slice(0, 20).map(entry => cleanAbility(entry, definition, known));
+        input.items = toList(item.items, 'description').filter(entry => entry.name).slice(0, 30).map(entry => cleanItem(entry, definition, known));
         return input;
     });
     if (!creatures.length) throw new Error('A resposta veio sem criaturas. Tente de novo.');

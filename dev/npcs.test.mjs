@@ -215,7 +215,7 @@ describe('NPCs e monstros', () => {
         await call('sheet_create', { name: 'Vendedor', role: 'npc' });
         await call('sheet_resource', { sheet: 'Mira', resource: 'Vida', set: 0 });
         const text = await new StatePrompt({ system, campaign, getSettings: () => ({}) }).build();
-        assert.match(text, /Aliado Mira: CAÍDO · Vida 0\/10/);
+        assert.match(text, /Aliado Mira: CAÍDO$/);
         assert.doesNotMatch(text, /Vendedor/);
     });
 });

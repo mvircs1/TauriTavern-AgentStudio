@@ -10,7 +10,7 @@
 // Economia de tokens: só o local atual (com saídas e quem está lá) vai para o prompt, num bloco curto,
 // e só as entradas de lorebook vinculadas a ele são ativadas.
 
-import { createSerialQueue, foldText, generateId, LOG_PREFIX } from './util.js';
+import { compactName, createSerialQueue, foldText, generateId, LOG_PREFIX } from './util.js';
 
 const META_TABLE = 'meta';
 const INDEX_KEY = 'maps';
@@ -379,6 +379,8 @@ export class MapService {
         } else {
             const wanted = foldText(raw);
             candidates = places.filter(place => foldText(place.name) === wanted);
+            // "TavernadoCorvo": alguns modelos perdem os espaços.
+            if (!candidates.length) candidates = places.filter(place => compactName(place.name) === compactName(raw));
             if (!candidates.length) candidates = places.filter(place => foldText(place.name).includes(wanted));
         }
         if (candidates.length === 1) return candidates[0];

@@ -39,6 +39,7 @@ export function openCreatureForm({ system, bestiary, destination = 'chat', hasCh
                 <label data-role="count-field">Quantos <input type="number" class="text_pole" data-creature="count" min="1" max="20" value="1"></label>
             </div>
             <p class="agst-muted">A ameaça preenche atributos, Vida, defesa e um ataque, equilibrados para o seu sistema. Tudo é editável depois.</p>
+            <label class="agst-field">Tags <input type="text" class="text_pole" data-creature="tags" maxlength="400" placeholder="Konoha, Genin… (opcional)"></label>
             <label class="agst-field">Aparência <textarea class="text_pole" data-creature="appearance" rows="2"></textarea></label>
             <label class="agst-field">Personalidade <textarea class="text_pole" data-creature="personality" rows="2"></textarea></label>
             <label class="agst-field">O que quer <input type="text" class="text_pole" data-creature="goal" maxlength="600"></label>
@@ -105,7 +106,7 @@ export function openCreatureGenerator({ system, bestiary, lore, destination = 'c
             <div class="agst-ai-list">${creatures.map((creature, index) => `
                 <label class="agst-ai-item">
                     <input type="checkbox" data-ai-pick="${index}" checked>
-                    <span><b>${escapeHtml(creature.name)}</b> <span class="agst-muted">${escapeHtml(creatureSummary(creature))}</span>
+                    <span><b>${escapeHtml(creature.name)}</b> <span class="agst-muted">${escapeHtml(creatureSummary(creature))}</span>${(creature.tags ?? []).map(tag => `<span class="agst-badge">${escapeHtml(tag)}</span>`).join('')}
                         ${creature.appearance ? `<br>${escapeHtml(creature.appearance)}` : ''}
                         ${creature.personality ? `<br><span class="agst-muted">${escapeHtml(creature.personality)}</span>` : ''}</span>
                 </label>`).join('')}</div>`,

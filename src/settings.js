@@ -34,21 +34,22 @@ export function renderSettingsDrawer({ bridge, panel, storageKind }) {
                 </div>
 
                 <h4>Ferramentas do Agent</h4>
+                <small class="agst-settings-hint">Cada grupo ligado ocupa espaço no contexto em toda chamada da IA. <span data-role="tools-size"></span></small>
                 <label class="checkbox_label">
                     <input type="checkbox" data-setting="studioTools">
-                    <span>Estúdio: listar, ler, criar, editar, mover e excluir arquivos</span>
+                    <span>Estúdio: listar, ler, criar, editar, mover e excluir arquivos <small class="agst-muted" data-size="studioTools"></small></span>
                 </label>
                 <label class="checkbox_label">
                     <input type="checkbox" data-setting="loreReadTools">
-                    <span>Lorebooks: listar, ler e buscar</span>
+                    <span>Lorebooks: listar, ler e buscar <small class="agst-muted" data-size="loreReadTools"></small></span>
                 </label>
                 <label class="checkbox_label">
                     <input type="checkbox" data-setting="loreWriteTools">
-                    <span>Lorebooks: criar, editar e excluir entradas; criar lorebooks</span>
+                    <span>Lorebooks: criar, editar e excluir entradas; criar lorebooks <small class="agst-muted" data-size="loreWriteTools"></small></span>
                 </label>
                 <label class="checkbox_label">
                     <input type="checkbox" data-setting="systemTools">
-                    <span>Sistema: fichas de jogador, NPCs e monstros, bestiário, Vida/Mana, dinheiro, condições, descanso e testes de dados</span>
+                    <span>Sistema: fichas de jogador, NPCs e monstros, bestiário, Vida/Mana, dinheiro, condições, descanso e testes de dados <small class="agst-muted" data-size="systemTools"></small></span>
                 </label>
                 <label class="checkbox_label" title="Quando você rola um teste ou dados pelo painel (ou com /teste e /dado), o resultado entra na caixa de mensagem, para você mandar junto e a IA usar.">
                     <input type="checkbox" data-setting="rollToChat">
@@ -62,7 +63,7 @@ export function renderSettingsDrawer({ bridge, panel, storageKind }) {
                 <h4>Mapa</h4>
                 <label class="checkbox_label">
                     <input type="checkbox" data-setting="mapTools">
-                    <span>Ferramentas de mapa (o Agent cria lugares, conexões e move personagens)</span>
+                    <span>Ferramentas de mapa (o Agent cria lugares, conexões e move personagens) <small class="agst-muted" data-size="mapTools"></small></span>
                 </label>
                 <label class="checkbox_label" title="Um bloco curto com o local atual, as saídas e quem está lá vai para o prompt (modo normal e Agent).">
                     <input type="checkbox" data-setting="mapPrompt">
@@ -75,7 +76,7 @@ export function renderSettingsDrawer({ bridge, panel, storageKind }) {
                 <h4>Campanha</h4>
                 <label class="checkbox_label">
                     <input type="checkbox" data-setting="campaignTools">
-                    <span>Ferramentas de campanha (combate, missões, relógio do jogo)</span>
+                    <span>Ferramentas de campanha (combate, missões, relógio do jogo) <small class="agst-muted" data-size="campaignTools"></small></span>
                 </label>
                 <label class="checkbox_label" title="Um bloco curto com a hora do jogo, Vida/Mana e condições do jogador, o combate (ordem e de quem é a vez) e as missões ativas vai para o prompt. Assim a IA não esquece nem inventa esses números.">
                     <input type="checkbox" data-setting="statePrompt">
@@ -84,6 +85,14 @@ export function renderSettingsDrawer({ bridge, panel, storageKind }) {
                 <label class="checkbox_label">
                     <input type="checkbox" data-setting="stateQuests">
                     <span>Incluir as missões ativas nesse bloco</span>
+                </label>
+                <label class="checkbox_label" title="Tags (Konoha, Genin) e características (Afinidades: Vento) do jogador, dos aliados e de quem está no combate.">
+                    <input type="checkbox" data-setting="stateMarks">
+                    <span>Incluir as tags e características de quem está em cena</span>
+                </label>
+                <label class="checkbox_label" title="Quem tem a tag Konoha ativa as entradas de lorebook com a palavra-chave Konoha, mesmo que ninguém fale dela. Vale para o jogador, os aliados e quem está no combate. Pode gastar mais contexto.">
+                    <input type="checkbox" data-setting="marksLore">
+                    <span>Tags e características ativam entradas de lorebook</span>
                 </label>
                 <div class="agst-settings-row">
                     <label for="agst_backups_per_book">Backups guardados por lorebook</label>
@@ -141,6 +150,7 @@ export function renderSettingsDrawer({ bridge, panel, storageKind }) {
                 settings[key] = input.checked;
                 saveSettings();
                 await bridge.applyEnabledState();
+                renderSizes();
             });
         } else {
             input.value = String(settings[key]);
@@ -153,9 +163,23 @@ export function renderSettingsDrawer({ bridge, panel, storageKind }) {
         }
     }
 
+    /** Um token tem uns 4 caracteres neste tipo de texto. */
+    const tokens = chars => `~${(Math.round(chars / 400) * 100).toLocaleString('pt-BR')} tokens`;
+    function renderSizes() {
+        let total = 0;
+        for (const element of root.querySelectorAll('[data-size]')) {
+            const size = bridge.groupSize(element.dataset.size);
+            total += size;
+            element.textContent = size ? `(${tokens(size)})` : '';
+        }
+        root.querySelector('[data-role="tools-size"]').textContent = `Agora: ${tokens(total)}. Desligue o que você não usa.`;
+    }
+    renderSizes();
+
     root.querySelector('[data-action="open"]').addEventListener('click', () => panel.open());
 
     const renderStatus = () => {
+        renderSizes();
         const lines = [];
         if (!globalThis.__TAURITAVERN__) {
             lines.push('<span class="agst-warn"><i class="fa-solid fa-triangle-exclamation"></i> TauriTavern não detectado. O estúdio funciona, mas as ferramentas do Agent só existem no TauriTavern.</span>');

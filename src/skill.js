@@ -13,7 +13,7 @@ export function isSkillApiAvailable() {
 }
 
 /** Arquivos da Skill: o SKILL.md (curto, lido sempre) e as referências que a IA lê quando precisa. */
-export const SKILL_FILES = ['SKILL.md', 'references/rpg.md', 'references/mundo.md', 'references/lorebook-estudio.md'];
+export const SKILL_FILES = ['SKILL.md', 'references/rpg.md', 'references/fichas.md', 'references/itens.md', 'references/mundo.md', 'references/lorebook-estudio.md'];
 
 async function loadBundledFiles() {
     const files = [];

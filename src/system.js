@@ -27,9 +27,11 @@ import { readNumbers } from './arg-text.js';
 import { activeForms, changePower, normalizePower, normalizeSheetPower, POWER_PRESETS, powerEdge, powerInfo, powerText, powerView, putInForm, saveOwnForm, setActiveForms } from './power.js';
 import { findForm, isBaseForm, MAX_FORMS, normalizeForm } from './power-forms.js';
 import { formatPower, parseEffect, parsePowerNumber } from './power-number.js';
+import { applySheetChange, checkSheetPlan } from './sheet-plan.js';
 import { DEFAULT_SYSTEM, KINDS, normalizeName, uniqueDefinitionId } from './system-definition.js';
 import { SystemLibrary } from './system-library.js';
-import { createSerialQueue, generateId, LOG_PREFIX } from './util.js';
+import { changeTags, changeTraits, hasMark, normalizeTags, normalizeTraits, splitList, traitsText, traitsView } from './traits.js';
+import { compactName, createSerialQueue, generateId, LOG_PREFIX } from './util.js';
 
 export { DEFAULT_SYSTEM, KINDS, normalizeName };
 
@@ -59,14 +61,11 @@ export function rulesText(definition) {
     const dice = definition.dice;
     const statAttribute = dice.attributeBonus === 'modifier' ? 'modifier' : 'value';
     return `${describeMethod(dice)} `
-        + 'Skills: each has an attribute, an optional training level (bonus) and an extra free modifier. '
-        + `Stats (like Defesa/Defense, Iniciativa) = base + attribute ${statAttribute} + sheet bonus + bonuses of equipped items. `
+        + 'The totals on the sheets already include attribute, training, extras and equipped items. '
+        + `Stats (Defesa, Iniciativa...) = base + attribute ${statAttribute} + bonuses. `
         + 'Difficulty classes (DC): 5 very easy, 10 easy, 15 medium, 20 hard, 25 very hard, 30 nearly impossible'
         + (dice.countMode === 'attribute' || dice.attributeBonus === 'none' ? ' (with big training bonuses, raise DCs accordingly)' : '')
-        + '. An attack is a check against the target\'s defense stat (system_roll "against" or ability_use "target"). '
-        + 'Abilities (spells, powers, techniques) live on each sheet: cost, check used to hit, effect (dice like "2d6+FOR" or text) and extra fields. '
-        + 'Items live on each sheet: equipped on a body slot (their bonus counts) or in the backpack (bonus does not count). '
-        + 'There are no levels or XP.';
+        + '. An attack is a check against the target\'s defense stat. Item bonuses count only while equipped. There are no levels or XP.';
 }
 
 export function modifier(score) {
@@ -150,7 +149,7 @@ const PARTY = new Set(['party', 'grupo', 'equipe', 'time', 'aliados', 'allies'])
 /** Alvos de condição que valem para todo teste. */
 const ALL_CHECKS = new Set(['checks', 'all', 'todos', 'tudo', 'testes', 'todos os testes', 'all checks']);
 
-function normalizeCondition(condition) {
+export function normalizeCondition(condition) {
     const rounds = condition?.rounds === null || condition?.rounds === undefined || condition?.rounds === ''
         ? null
         : Math.max(0, Math.trunc(Number(condition.rounds)) || 0);
@@ -242,6 +241,8 @@ function normalizeSheet(sheet) {
         role: sheet.kind === 'player' ? null : ROLES[sheet.role] ? sheet.role : 'npc',
         threat: THREATS[sheet.threat] ? sheet.threat : null,
         profile: normalizeProfile(sheet.profile),
+        tags: normalizeTags(sheet.tags),
+        traits: normalizeTraits(sheet.traits),
         systemId: sheet.systemId ? String(sheet.systemId) : null,
         saved: sheet.saved && typeof sheet.saved === 'object' ? structuredClone(sheet.saved) : {},
         notes: String(sheet.notes ?? ''),
@@ -277,7 +278,12 @@ export function findByName(list, reference) {
     if (inside.length === 1) return inside[0];
     if (inside.length > 1) return inside.sort((a, b) => b.name.length - a.name.length)[0];
     const prefix = list.filter(item => wanted.length >= 3 && normalizeName(item.name).startsWith(wanted));
-    return prefix.length === 1 ? prefix[0] : null;
+    if (prefix.length === 1) return prefix[0];
+    // Alguns modelos perdem os espaços: "ArmasdeFogo", "TestedeFurtividade".
+    const glued = compactName(wanted);
+    const bare = glued.replace(/^(teste|rolagem|pericia|atributo)(de|da|do|em)?/, '');
+    const same = list.filter(item => [glued, bare].includes(compactName(item.name)));
+    return same.length === 1 ? same[0] : null;
 }
 
 /** Aceita lista [{name, score}] ou mapa {"Força": 14} / {"Vida": {"max": 20}}. */
@@ -295,6 +301,18 @@ function toChangeList(input) {
     throw new Error('Expected a list like [{"name": "...", ...}].');
 }
 
+/** "dado6+2", "2 dados de 6", "Rolagem: 1 d 6 + 2" e "d%" viram a escrita comum: "1d6+2", "2d6", "1d6 + 2", "d100". */
+function readableDice(expression) {
+    return String(expression ?? '').normalize('NFC')
+        .replace(/[−–]/g, '-')
+        .replace(/^\s*(?:rolagem|rolar|role|rola|roll)\b\s*:?\s*(?:de\s+)?/i, '')
+        .replace(/^\s*(?:rolagem|rolar|role|rola|roll)(?=\d*\s*(?:d\s*\d|dado))/i, '')
+        .replace(/(\d*)\s*dados?\s*(?:de\s*)?(\d+)(?:\s*(?:lados|faces))?/gi, (match, count, sides) => `${count || 1}d${sides}`)
+        .replace(/(\d+)\s+d\s*(\d+)/gi, '$1d$2')
+        .replace(/\bd%/gi, 'd100')
+        .trim();
+}
+
 /**
  * Rola uma expressão como "2d6+3", "1d8 + FOR" ou "d10 + Destreza - 1". Atributos (nome ou
  * abreviação de 3 letras), perícias e estatísticas viram seus modificadores/totais.
@@ -304,7 +322,7 @@ function toChangeList(input) {
  * @param {(sides: number) => number} rollDie
  */
 export function rollExpression(expression, view, rollDie, { critical = false, multiplier = 2 } = {}) {
-    const text = String(expression ?? '').normalize('NFC').replace(/[−–]/g, '-').trim();
+    const text = readableDice(expression);
     if (!text || text.length > 120) return null;
     const terms = text.replace(/\s+/g, '').split(/(?=[+-])/);
     let total = 0;
@@ -323,13 +341,13 @@ export function rollExpression(expression, view, rollDie, { critical = false, mu
             const rolls = Array.from({ length: count }, () => rollDie(sides));
             const sum = rolls.reduce((a, b) => a + b, 0);
             total += sign * sum;
-            parts.push(`${sign < 0 ? '-' : parts.length ? '+' : ''}${count}d${sides} (${rolls.join('+')})`);
+            parts.push(`${sign < 0 ? '- ' : parts.length ? '+ ' : ''}${count}d${sides} (${rolls.join('+')})`);
             hasDice = true;
             continue;
         }
         if (/^\d+$/.test(term)) {
             total += sign * Number(term);
-            parts.push(`${sign < 0 ? '-' : parts.length ? '+' : ''}${term}`);
+            parts.push(`${sign < 0 ? '- ' : parts.length ? '+ ' : ''}${term}`);
             continue;
         }
         // Os espaços já saíram do termo: compara os nomes sem espaços ("Armas de Fogo").
@@ -343,7 +361,7 @@ export function rollExpression(expression, view, rollDie, { critical = false, mu
         const value = attribute ? (attribute.termValue ?? attribute.modifier) : (skill?.total ?? stat?.total);
         if (value === undefined) return null;
         total += sign * value;
-        parts.push(`${sign < 0 ? '-' : parts.length ? '+' : ''}${term} (${formatModifier(value)})`);
+        parts.push(`${sign < 0 ? '- ' : parts.length ? '+ ' : ''}${term} (${formatModifier(value)})`);
     }
     if (!hasDice && terms.length === 1 && !/^\d+$/.test(terms[0].replace(/^[+-]/, ''))) return null;
     return { total: Math.max(0, total), detail: `${parts.join(' ')} = ${Math.max(0, total)}` };
@@ -398,16 +416,19 @@ function abilityToolView(ability) {
     return result;
 }
 
-/** Papel, tipo e personalidade de um NPC, para a IA. O segredo só vai na ficha completa. */
+/** Quem é: papel, tipo, descrição, personalidade, tags e características, para a IA. O segredo só vai na ficha completa. */
 function npcToolView(view, { full = false } = {}) {
     const result = {};
     if (view.role) result.role = view.role;
     if (view.threat) result.threat = view.threat;
     if (view.profile.type) result.type = view.profile.type;
     if (full) {
-        for (const field of ['appearance', 'personality', 'goal']) if (view.profile[field]) result[field] = view.profile[field];
-        if (view.profile.secret) result.secret_gm_only = view.profile.secret;
+        for (const field of ['description', 'appearance', 'personality', 'goal']) if (view.profile[field]) result[field] = view.profile[field];
+        if (view.profile.secret && view.kind !== 'player') result.secret_gm_only = view.profile.secret;
     }
+    if (view.tags.length) result.tags = view.tags.join(', ');
+    const traits = traitsText(view.traits);
+    if (traits) result.traits = traits;
     if (view.down) result.down = true;
     return result;
 }
@@ -512,7 +533,7 @@ export class SystemService {
     requireItem(kind, reference) {
         const item = this.findItem(kind, reference);
         if (item) return item;
-        const label = { attributes: 'attribute', skills: 'skill', resources: 'resource', stats: 'stat', abilityFields: 'ability field', trainingLevels: 'training level', slots: 'body slot' }[kind];
+        const label = { attributes: 'attribute', skills: 'skill', resources: 'resource', stats: 'stat', abilityFields: 'ability field', trainingLevels: 'training level', slots: 'body slot', traits: 'characteristic' }[kind];
         throw new Error(`Unknown ${label} "${reference}". Valid: ${this.definition[kind].map(i => i.name).join(', ')}.`);
     }
 
@@ -542,6 +563,7 @@ export class SystemService {
             if (kind === KINDS.resources) {
                 item.defaultMax = toInt(input?.defaultMax ?? 10, 'máximo padrão', RESOURCE_RANGE);
             }
+            if (kind === KINDS.traits) item.options = splitList(input?.options);
             if (kind === KINDS.trainingLevels) {
                 item.bonus = toInt(input?.bonus ?? 0, 'bônus', { min: -100, max: 1000 });
             }
@@ -1068,6 +1090,10 @@ export class SystemService {
         // O nome da persona vale para a ficha do jogador, mesmo que ela tenha sido renomeada.
         if (!found && wanted === normalizeName(scope.userName)) found = list.find(item => item.location === 'player');
         if (!found) {
+            const glued = list.filter(item => compactName(item.sheet.name) === compactName(raw));
+            if (glued.length === 1) [found] = glued;
+        }
+        if (!found) {
             const partial = list.filter(item => normalizeName(item.sheet.name).includes(wanted));
             if (partial.length === 1) found = partial[0];
             else if (partial.length > 1) {
@@ -1257,6 +1283,8 @@ export class SystemService {
             threat: sheet.threat ?? null,
             threatLabel: THREATS[sheet.threat]?.label ?? null,
             profile: { ...normalizeProfile(sheet.profile) },
+            tags: [...sheet.tags ?? []],
+            traits: traitsView(definition.traits, sheet.traits ?? []),
             // Caído: o primeiro recurso (Vida) chegou a 0.
             down: Boolean(resources[0] && resources[0].max > 0 && resources[0].current === 0),
             location: item.location,
@@ -1365,6 +1393,9 @@ export class SystemService {
                 });
             }
             if (definition.power.enabled && (wants('power') || wants('rules'))) result.power_system = powerInfo(definition.power, this.formNames());
+            if (definition.traits.length && wants('traits')) {
+                result.characteristics = definition.traits.map(item => ({ name: item.name, description: item.description, suggestions: item.options.join(', ') }));
+            }
             if (wants('abilities')) {
                 result.ability_fields = definition.abilityFields.map(f => ({ name: f.name, description: f.description }));
             }
@@ -1377,7 +1408,7 @@ export class SystemService {
         });
     }
 
-    listSheets({ location = 'all', role } = {}) {
+    listSheets({ location = 'all', role, tag } = {}) {
         return this.run(async () => {
             const scope = this.scope();
             const wantedRole = parseRole(role);
@@ -1386,8 +1417,7 @@ export class SystemService {
                 .filter(item => !wantedRole || item.sheet.role === wantedRole);
             return {
                 chat_available: scope.hasChat,
-                sheets: list.map(item => {
-                    const view = this.view(item);
+                sheets: list.map(item => this.view(item)).filter(view => !tag || hasMark(view, tag)).map(view => {
                     const entry = {
                         id: view.id,
                         name: view.name,
@@ -1448,9 +1478,14 @@ export class SystemService {
                 if (next && next !== sheet.threat) Object.assign(sheet, startingValues(this.definition, next));
                 sheet.threat = next;
             }
-            const profile = Object.fromEntries(PROFILE_FIELDS.filter(field => rest[field] !== undefined && rest[field] !== null).map(field => [field, rest[field]]));
-            if (Object.keys(profile).length) sheet.profile = normalizeProfile({ ...sheet.profile, ...profile });
         }
+        // Quem é. O jogador não tem segredo de narrador: ele mesmo lê a ficha.
+        const profile = Object.fromEntries(PROFILE_FIELDS
+            .filter(field => rest[field] !== undefined && rest[field] !== null && !(field === 'secret' && sheet.kind === 'player'))
+            .map(field => [field, rest[field]]));
+        if (Object.keys(profile).length) sheet.profile = normalizeProfile({ ...sheet.profile, ...profile });
+        if (rest.tags !== undefined && rest.tags !== null) sheet.tags = changeTags(sheet.tags, rest.tags);
+        if (rest.traits !== undefined && rest.traits !== null) sheet.traits = changeTraits(sheet.traits, rest.traits, this.definition.traits);
         const { power, powerShown, powerForm, powerMultiplier } = rest;
         // Sem sistema de poder, o que vier é ignorado: não vale derrubar a ficha inteira por isso.
         if (this.definition.power.enabled) {
@@ -1760,6 +1795,67 @@ export class SystemService {
         });
     }
 
+    // ---------- mexer na ficha com IA (o plano vem de sheet-plan.js) ----------
+
+    /** O que a IA precisa saber para mexer nesta ficha. */
+    sheetForPlan(reference) {
+        return this.run(async () => {
+            const scope = this.scope();
+            const item = await this.resolve(reference, scope);
+            const others = (await this.visibleSheets(scope)).filter(other => other.sheet.id !== item.sheet.id).map(other => this.view(other));
+            return {
+                definition: structuredClone(this.definition),
+                current: this.toolView(item),
+                others: others.filter(view => view.power?.set).slice(0, 15).map(view => `${view.name} ${powerText(view.power, { detail: false })}`),
+            };
+        });
+    }
+
+    /** Confere o plano numa cópia: nada é gravado. */
+    previewSheetPlan(reference, plan) {
+        return this.run(async () => checkSheetPlan({ system: this, item: await this.resolve(reference), plan }));
+    }
+
+    /** Aplica as mudanças escolhidas de uma vez. Devolve a ficha de antes, para desfazer. */
+    applySheetPlan(reference, changes) {
+        return this.run(async () => {
+            const scope = this.scope();
+            const item = await this.resolve(reference, scope);
+            const draft = structuredClone(item.sheet);
+            const failed = [];
+            for (const { title, change } of changes) {
+                const attempt = structuredClone(draft);
+                try {
+                    applySheetChange(this, attempt, change);
+                    Object.assign(draft, attempt);
+                } catch (error) {
+                    failed.push(`${change.entry?.name ?? title}: ${error.message}`);
+                }
+            }
+            const clash = item.location !== 'bestiary' && normalizeName(draft.name) !== normalizeName(item.sheet.name)
+                && (await this.visibleSheets(scope)).find(other => other.sheet.id !== item.sheet.id && normalizeName(other.sheet.name) === normalizeName(draft.name));
+            if (clash) {
+                draft.name = item.sheet.name;
+                failed.push(`nome: já existe "${clash.sheet.name}"`);
+            }
+            const before = structuredClone(item.sheet);
+            Object.assign(item.sheet, draft);
+            await this.persist(item, scope);
+            return { id: before.id, before, failed };
+        });
+    }
+
+    /** Volta uma ficha ao que era (o "Desfazer" depois de mexer com IA). */
+    restoreSheet(before) {
+        return this.run(async () => {
+            const scope = this.scope();
+            const item = await this.resolve(before.id, scope);
+            Object.assign(item.sheet, normalizeSheet(before));
+            await this.persist(item, scope);
+            return item.sheet.name;
+        });
+    }
+
     adjustResource(reference, { resource, delta, set, runId } = {}) {
         return this.run(async () => {
             const scope = this.scope();
@@ -1937,7 +2033,7 @@ export class SystemService {
         const degree = margin === null ? '' : margin >= 10 ? ', a great success' : margin <= -10 ? ', a bad failure' : Math.abs(margin) <= 1 ? ', by a hair' : '';
         const readThis = outcome
             ? `${view.name} — ${subject.name}: ${outcome}${degree} (total ${total} vs ${versusEn}, margin ${formatModifier(margin)}). `
-                + 'This result is final: narrate exactly this outcome. Do not reroll, change or recompute the numbers.'
+                + 'This result is final: narrate exactly this, without rerolling or recomputing.'
             : `${view.name} — ${subject.name}: total ${total} (no DC given). Compare it with the difficulty you had in mind `
                 + '(10 easy, 15 medium, 20 hard) and narrate; do not reroll.';
 
@@ -2114,7 +2210,7 @@ export class SystemService {
                 throw new Error(`Invalid expression "${text}". Use dice and numbers like "2d6+3", "1d100", "d20-1"${sheet ? ', or attribute/skill names of the sheet like "1d8+FOR"' : ' (pass "sheet" to use attribute names)'}.`);
             }
             const result = {
-                read_this: `${reason ? `${String(reason).slice(0, 120)}: ` : ''}${text} = ${rolled.total} (${rolled.detail}). This number is final: use it as it is, do not reroll.`,
+                read_this: `${reason ? `${String(reason).slice(0, 120)}: ` : ''}${text} = ${rolled.total} (${rolled.detail}). This number is final: use it as it is.`,
                 total: rolled.total,
                 expression: text,
                 detail: rolled.detail,

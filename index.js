@@ -7,6 +7,7 @@
 // 5) Campanha por chat: relógio do jogo, combate (iniciativa e rodadas) e missões, com o estado no prompt.
 
 import { ActivityLog } from './src/activity.js';
+import { resultForModel } from './src/ai-text.js';
 import { registerRollCommands } from './src/chat-rolls.js';
 import { BestiaryService } from './src/bestiary.js';
 import { CampaignService } from './src/campaign.js';
@@ -108,6 +109,7 @@ async function init() {
         definitions: buildToolDefinitions({ fs, lore, system, map, campaign, bestiary }),
         activity,
         getSettings,
+        render: resultForModel,
     });
     const panel = new StudioPanel({ fs, lore, activity, system, map, campaign, bestiary });
 

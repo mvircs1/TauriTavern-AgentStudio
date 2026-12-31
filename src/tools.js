@@ -37,7 +37,7 @@ const EXAMPLES = Object.freeze({
     otherFields: '"sticky: 3; cooldown: 5"',
 });
 
-const PLACE_PARAM = { type: 'string', description: 'Place name or path like "Solenne/Taverna do Corvo".' };
+const PLACE_PARAM = { type: 'string', description: 'Place name, or path like "Solenne/Taverna do Corvo".' };
 const RESIDENT_LIST = {
     type: 'array',
     description: 'NPCs without a sheet who live/work here (bartender, guards...).',
@@ -77,7 +77,7 @@ const CONNECTION_LIST = {
     },
 };
 
-const SHEET_PARAM = { type: 'string', description: 'Sheet name or id (from sheet_list). Omit for the player\'s sheet.' };
+const SHEET_PARAM = { type: 'string', description: 'Sheet name. Omit for the player.' };
 const ATTRIBUTE_VALUES = {
     type: 'array',
     description: 'Attribute scores to set.',
@@ -142,17 +142,17 @@ const POWER_VALUES = {
     },
 };
 const POWER_PROPERTIES = {
-    power: { type: 'string', description: 'How strong they really are, in the user\'s power system (system_info "power_system"): "9000", or one number per value like "Ninjutsu 4, Taijutsu 3.5". "+500", "+10%" and "Ninjutsu +1" change the current value (training, new power). Omit if the user has no power system. Keep it coherent with the others in the game state.' },
-    power_shown: { type: 'string', description: 'Power they appear to have while hiding the real one, e.g. "5". "none" stops hiding.' },
+    power: { type: 'string', description: 'Real strength in the user\'s power system, if there is one: "9000" or "Ninjutsu 4, Taijutsu 3.5". "+500", "+10%" and "Ninjutsu +1" change the current value.' },
+    power_shown: { type: 'string', description: 'Power they appear to have while hiding it, e.g. "5"; "none" stops hiding.' },
 };
 const ABILITY_PROPERTIES = {
-    name: { type: 'string', description: 'Ability name (spell, power, technique, attack).' },
-    description: { type: 'string', description: 'What it does, in a few sentences.' },
-    cost: { type: 'integer', description: 'Resource cost per use (0 = free).' },
-    cost_resource: { type: 'string', description: 'Resource paid, e.g. "Mana" (default Mana).' },
-    check: { type: 'string', description: 'Skill, attribute or stat rolled to hit/succeed (e.g. "Arcanismo", "Força"). Omit if it always works.' },
-    effect: { type: 'string', description: 'Effect: dice like "2d6+FOR" or "1d8+2" (rolled on use), or plain text.' },
-    effect_mode: { type: 'string', enum: ['none', 'damage', 'heal'], description: 'What the effect does when used: "damage" subtracts it from the target\'s Vida on a hit, "heal" restores, "none" only rolls (default).' },
+    name: { type: 'string', description: 'Ability name.' },
+    description: { type: 'string', description: 'What it does.' },
+    cost: { type: 'integer', description: 'Cost per use (0 = free).' },
+    cost_resource: { type: 'string', description: 'Resource paid (default Mana).' },
+    check: { type: 'string', description: 'Skill or attribute rolled to hit. Omit if it always works.' },
+    effect: { type: 'string', description: 'Dice like "2d6+FOR", rolled on use, or text.' },
+    effect_mode: { type: 'string', enum: ['none', 'damage', 'heal'], description: '"damage" takes from the target\'s Vida on a hit, "heal" restores, "none" only rolls (default).' },
     fields: {
         type: 'array',
         description: 'Extra fields defined by the user (see system_info section "abilities"), e.g. Alcance, Duração, Recarga.',
@@ -172,41 +172,50 @@ const ABILITY_LIST = {
     items: { type: 'object', properties: ABILITY_PROPERTIES, required: ['name'] },
 };
 
-const ROLE_PARAM = { type: 'string', enum: ['npc', 'ally', 'enemy', 'monster', 'boss'], description: 'Role in the story. "ally" = companion of the player (its Vida goes into the game state); enemy/monster/boss are hostile.' };
+const ROLE_PARAM = { type: 'string', enum: ['npc', 'ally', 'enemy', 'monster', 'boss'], description: '"ally" accompanies the player; enemy, monster and boss are hostile.' };
 /** Listas completas que as ferramentas de ficha continuam aceitando no lugar do texto curto. */
 const SHEET_ACCEPTS = {
     power: POWER_VALUES,
+    // Texto, lista ou objeto: quem lê é traits.js.
+    tags: {},
+    traits: {},
     attributes: ATTRIBUTE_VALUES,
     skills: SKILL_VALUES,
     resources: RESOURCE_VALUES,
     stats: STAT_VALUES,
 };
-const THREAT_PARAM = { type: 'string', enum: ['weak', 'common', 'strong', 'elite', 'boss'], description: 'Power level. Fills attributes, Vida, Defesa and a basic attack balanced for the user\'s system, so you do not have to invent numbers. Values you also pass win over it.' };
+const THREAT_PARAM = { type: 'string', enum: ['weak', 'common', 'strong', 'elite', 'boss'], description: 'Power level: fills attributes, Vida, Defesa and an attack that fit the user\'s system. Values you also pass win.' };
 /** Quem é o NPC: vale para criar e editar fichas. */
 const PROFILE_PROPERTIES = {
-    type: { type: 'string', description: 'Short type: "goblin batedor", "ferreiro", "lobo".' },
+    description: { type: 'string', description: 'Who they are, in free text.' },
+    type: { type: 'string', description: 'Short type: "ferreiro", "lobo".' },
     appearance: { type: 'string', description: 'What others see.' },
     personality: { type: 'string', description: 'How they act and speak.' },
     goal: { type: 'string', description: 'What they want.' },
-    secret: { type: 'string', description: 'Narrator-only truth about them. Never reveal it directly.' },
+    secret: { type: 'string', description: 'Narrator-only truth; never reveal it directly.' },
+};
+/** Tags e características: marcas curtas que qualquer ficha pode ter. */
+const MARK_PROPERTIES = {
+    tags: { type: 'string', description: 'Short labels, e.g. "Konoha, Genin". A plain list replaces them; "+Jonin, -Genin" adds and removes.' },
+    traits: { type: 'string', description: 'Named characteristics, e.g. "Afinidades: Elétrico, Vento; Clã: Uchiha". The others stay. "Afinidades: +Fogo" adds a value; "Clã: none" removes it.' },
 };
 const ITEM_PROPERTIES = {
-    name: { type: 'string', description: 'Item name (add) or new name (update).' },
-    description: { type: 'string', description: 'What it is / does.' },
-    quantity: { type: 'integer', description: 'Exact quantity (default 1 when adding).' },
-    slot: { type: 'string', description: 'Body slot to equip it on (e.g. "Torso", "Mão principal"), "mochila" for the backpack, or "natural" for claws, fangs and other body weapons.' },
-    bonus_target: { type: 'string', description: 'Stat or skill the item improves while equipped, e.g. "Defesa" or "Pontaria".' },
-    bonus_value: { type: 'integer', description: 'Size of that bonus, e.g. 2. Use 0 to remove the bonus.' },
+    name: { type: 'string', description: 'Item name (or new name).' },
+    description: { type: 'string', description: 'What it is.' },
+    quantity: { type: 'integer', description: 'Exact quantity (default 1).' },
+    slot: { type: 'string', description: 'Body slot ("Torso", "Mão principal"), "mochila", or "natural" for claws and fangs.' },
+    bonus_target: { type: 'string', description: 'What it improves while equipped, e.g. "Defesa".' },
+    bonus_value: { type: 'integer', description: 'Size of that bonus; 0 removes it.' },
     kind: { type: 'string', enum: ['weapon', 'armor', 'consumable', 'tool', 'other'], description: 'Item type.' },
-    attack: { type: 'string', description: 'Weapon: skill or attribute rolled to hit, e.g. "Luta", "Pontaria", "Força".' },
-    damage: { type: 'string', description: 'Weapon: damage dice, e.g. "1d8+FOR", "3d6", "2d6+2".' },
-    damage_type: { type: 'string', description: 'Weapon: e.g. "corte", "perfuração", "fogo".' },
-    range: { type: 'string', description: 'Weapon: e.g. "corpo a corpo", "30 m".' },
-    critical: { type: 'string', description: 'Weapon: critical range and multiplier, e.g. "19", "x3", "19/x3". Default 20/x2.' },
-    effect: { type: 'string', description: 'Effect when used: dice like "2d4+2" (applied to a resource) or a short text.' },
-    effect_resource: { type: 'string', description: 'Resource the effect changes (default: the first one, usually Vida), e.g. "Mana".' },
-    effect_mode: { type: 'string', enum: ['heal', 'damage', 'none'], description: '"heal" adds (default), "damage" subtracts (bombs, poison), "none" only rolls/describes.' },
-    value: { type: 'integer', description: 'Price in the user\'s currency (for shops and loot).' },
+    attack: { type: 'string', description: 'Weapon: skill or attribute rolled to hit.' },
+    damage: { type: 'string', description: 'Weapon: dice, e.g. "1d8+FOR".' },
+    damage_type: { type: 'string', description: 'Weapon: "corte", "fogo"...' },
+    range: { type: 'string', description: 'Weapon: "corpo a corpo", "30 m"...' },
+    critical: { type: 'string', description: 'Weapon: "19", "x3" or "19/x3" (default 20/x2).' },
+    effect: { type: 'string', description: 'On use: dice like "2d4+2", or text.' },
+    effect_resource: { type: 'string', description: 'Resource it changes (default Vida).' },
+    effect_mode: { type: 'string', enum: ['heal', 'damage', 'none'], description: '"heal" (default), "damage" or "none".' },
+    value: { type: 'integer', description: 'Price.' },
 };
 const ITEM_LIST = {
     type: 'array',
@@ -269,6 +278,8 @@ function sheetChanges(args, context) {
         threat: args.threat,
         ...powerInput(args),
         ...profileInput(args),
+        tags: args.tags,
+        traits: args.traits,
         attitude: args.attitude,
         attributes: args.attributes,
         skills: args.skills,
@@ -297,14 +308,14 @@ function abilityInput(args) {
 /** Só alguns campos de um conjunto (o resto continua aceito, mas não ocupa o schema). */
 const pick = (properties, names) => Object.fromEntries(names.map(name => [name, properties[name]]));
 
-const ATTRIBUTES_TEXT = { type: 'string', description: `Attribute scores to set, e.g. ${EXAMPLES.attributes}. 10 is average (modifier +0).` };
-const SKILLS_TEXT = { type: 'string', description: `Skill training level and/or extra bonus, e.g. ${EXAMPLES.skills}. "none" removes the training. Levels are in system_info.` };
-const RESOURCES_TEXT = { type: 'string', description: `Resource maximums to set, e.g. ${EXAMPLES.resources}. "Vida 12/30" also sets the current value.` };
-const STATS_TEXT = { type: 'string', description: `Stat bonuses to set, e.g. ${EXAMPLES.stats}.` };
-const LORE_LINK_TEXT = { type: 'string', description: 'Lorebook entry of this character, as "Lorebook name #uid". A linked sheet persists outside this chat and appears in every chat where that lorebook is active.' };
-const LORE_REFS_TEXT = { type: 'string', description: 'Lorebook entries about this place, as "Lorebook name #3; Lorebook name #7". They activate only while the player is here.' };
-const RESIDENTS_TEXT = { type: 'string', description: `NPCs without a sheet who live/work here, e.g. ${EXAMPLES.residents}.` };
-const ABILITY_FIELDS_TEXT = { type: 'string', description: `The user's extra fields (system_info section "abilities"), e.g. ${EXAMPLES.fields}.` };
+const ATTRIBUTES_TEXT = { type: 'string', description: `Attribute scores, e.g. ${EXAMPLES.attributes}.` };
+const SKILLS_TEXT = { type: 'string', description: `Training and/or extra bonus, e.g. ${EXAMPLES.skills}. "none" removes the training.` };
+const RESOURCES_TEXT = { type: 'string', description: `Maximums, e.g. ${EXAMPLES.resources}; "Vida 12/30" also sets the current value.` };
+const STATS_TEXT = { type: 'string', description: `Stat bonuses, e.g. ${EXAMPLES.stats}.` };
+const LORE_LINK_TEXT = { type: 'string', description: 'Their lorebook entry, as "Lorebook name #uid": the sheet then persists in every chat with that lorebook.' };
+const LORE_REFS_TEXT = { type: 'string', description: 'Lorebook entries active only while the player is here, as "Lorebook name #3; Other #7".' };
+const RESIDENTS_TEXT = { type: 'string', description: `People there without a sheet, e.g. ${EXAMPLES.residents}.` };
+const ABILITY_FIELDS_TEXT = { type: 'string', description: `The user's extra fields, e.g. ${EXAMPLES.fields}.` };
 
 const LORE_LINK = {
     type: 'object',
@@ -320,19 +331,19 @@ const ENTRY_FIELDS_SCHEMA = {
     type: 'object',
     description: 'Lorebook entry fields. Omitted fields keep their current/default values.',
     properties: {
-        comment: { type: 'string', description: 'Entry title/memo shown to the user in the editor (not sent to the model).' },
-        content: { type: 'string', description: 'The text inserted into the prompt when the entry activates.' },
-        key: { type: 'array', items: { type: 'string' }, description: 'Primary trigger keywords. Case-insensitive by default. A regex can be written as "/pattern/flags".' },
-        keysecondary: { type: 'array', items: { type: 'string' }, description: 'Optional secondary keywords, combined with the primary ones according to selectiveLogic.' },
+        comment: { type: 'string', description: 'Title shown to the user (not sent to the model).' },
+        content: { type: 'string', description: 'Text inserted into the prompt when the entry activates.' },
+        key: { type: 'array', items: { type: 'string' }, description: 'Trigger keywords (case-insensitive; "/regex/i" also works).' },
+        keysecondary: { type: 'array', items: { type: 'string' }, description: 'Optional secondary keywords.' },
         selective: { type: 'boolean', description: 'Use secondary keywords (default true; only matters when keysecondary is not empty).' },
         selectiveLogic: { type: 'integer', description: 'How secondary keys combine: 0 = AND ANY (default), 1 = NOT ALL, 2 = NOT ANY, 3 = AND ALL.' },
-        constant: { type: 'boolean', description: 'Always active, regardless of keywords.' },
-        disable: { type: 'boolean', description: 'Disable the entry without deleting it.' },
-        position: { type: 'integer', description: 'Where the content is inserted: 0 = before character definitions (default), 1 = after character definitions, 2 = top of Author\'s Note, 3 = bottom of Author\'s Note, 4 = inside the chat at "depth" (with "role"), 5 = top of example messages, 6 = bottom of example messages, 7 = outlet (only through the {{outlet::outletName}} macro).' },
-        depth: { type: 'integer', description: 'Only for position 4: how many messages from the end of the chat (0 = after the last message). Default 4.' },
-        role: { type: 'integer', description: 'Only for position 4: 0 = system (default), 1 = user, 2 = assistant.' },
-        order: { type: 'integer', description: 'Insertion order among active entries; higher numbers are inserted later (closer to the end of the prompt). Default 100.' },
-        probability: { type: 'integer', description: 'Chance (0-100) that the entry is inserted when triggered. Default 100.' },
+        constant: { type: 'boolean', description: 'Always active, without keywords.' },
+        disable: { type: 'boolean', description: 'Turned off without deleting.' },
+        position: { type: 'integer', description: '0 before the character (default), 1 after it, 2/3 top/bottom of Author\'s Note, 4 in the chat at "depth", 5/6 top/bottom of examples, 7 outlet.' },
+        depth: { type: 'integer', description: 'Position 4: messages from the end (default 4).' },
+        role: { type: 'integer', description: 'Position 4: 0 system (default), 1 user, 2 assistant.' },
+        order: { type: 'integer', description: 'Higher = later in the prompt (default 100).' },
+        probability: { type: 'integer', description: 'Chance 0-100 (default 100).' },
         useProbability: { type: 'boolean', description: 'Whether "probability" is applied. Default true.' },
         group: { type: 'string', description: 'Inclusion group name(s), comma-separated. Only one entry of a group is inserted per generation.' },
         groupOverride: { type: 'boolean', description: 'Prioritize this entry inside its group (by order).' },
@@ -356,7 +367,7 @@ const ENTRY_COMMON_FIELDS = {
     ...pick(ENTRY_FIELDS_SCHEMA.properties, ['comment', 'content', 'key', 'keysecondary', 'constant', 'disable', 'position', 'depth', 'role', 'order', 'probability']),
     other_fields: {
         type: 'string',
-        description: `Rare SillyTavern entry fields, e.g. ${EXAMPLES.otherFields}. Names: selectiveLogic, sticky, cooldown, delay, group, groupWeight, groupOverride, scanDepth, caseSensitive, matchWholeWords, excludeRecursion, preventRecursion, delayUntilRecursion, outletName, ignoreBudget.`,
+        description: `Rare fields, e.g. ${EXAMPLES.otherFields}. Also: selectiveLogic, delay, group, groupWeight, groupOverride, scanDepth, caseSensitive, matchWholeWords, excludeRecursion, preventRecursion, delayUntilRecursion, outletName, ignoreBudget.`,
     },
 };
 
@@ -395,7 +406,7 @@ const ARG_ALIASES = {
     lorebook_delete_entry: { book: ['lorebook', 'world', 'world_info', 'book_name', 'lorebook_name'], uid: ['id', 'entry', 'entry_id', 'entry_uid'] },
     lorebook_create_book: { name: ['book', 'lorebook', 'title', 'book_name'] },
     system_info: {},
-    sheet_list: { role: ['kind', 'papel'] },
+    sheet_list: { role: ['kind', 'papel'], tag: ['tags', 'trait', 'filter', 'marca'] },
     bestiary: {
         action: ['op', 'command', 'acao'],
         creature: ['name', 'monster', 'template', 'criatura', 'npc'],
@@ -415,8 +426,11 @@ const ARG_ALIASES = {
         power_multiplier: ['multiplier', 'form_multiplier', 'multiplicador'],
         count: ['quantity', 'copies', 'amount', 'quantidade'],
         type: ['species', 'race', 'creature_type', 'occupation', 'tipo'],
-        appearance: ['description', 'looks', 'aparencia', 'descricao'],
-        personality: ['traits', 'personalidade'],
+        description: ['descricao', 'bio', 'biography', 'background', 'about', 'historia'],
+        appearance: ['looks', 'aparencia'],
+        personality: ['personalidade'],
+        tags: ['labels', 'etiquetas', 'marcas'],
+        traits: ['characteristics', 'caracteristicas', 'features', 'tracos'],
         goal: ['motivation', 'goals', 'wants', 'objetivo'],
         secret: ['secrets', 'gm_notes', 'segredo'],
         items: ['equipment', 'inventory', 'loot', 'itens'],
@@ -433,8 +447,11 @@ const ARG_ALIASES = {
         power_shown: ['shown_power', 'apparent_power', 'suppressed_power', 'aparenta'],
         power_multiplier: ['multiplier', 'form_multiplier', 'multiplicador'],
         type: ['species', 'race', 'creature_type', 'occupation', 'tipo'],
-        appearance: ['looks', 'aparencia', 'description'],
-        personality: ['traits', 'personalidade'],
+        description: ['descricao', 'bio', 'biography', 'background', 'about', 'historia'],
+        appearance: ['looks', 'aparencia'],
+        personality: ['personalidade'],
+        tags: ['labels', 'etiquetas', 'marcas', 'tag'],
+        traits: ['characteristics', 'caracteristicas', 'features', 'tracos', 'trait'],
         goal: ['motivation', 'goals', 'objetivo'],
         secret: ['secrets', 'gm_notes', 'segredo'],
         attitude: ['disposition', 'relationship', 'mood', 'disposicao', 'atitude'],
@@ -851,7 +868,7 @@ export function prepareArgs(definition, args) {
     return input;
 }
 
-const STUDIO_INTRO ='The Agent Studio is the user\'s persistent, GLOBAL file space: it is shared across all chats and characters and survives between runs (unlike the per-run workspace). Use it to keep long-lived material organized in folders: world bibles, character sheets, lore drafts, plans, timelines, notes. Paths are relative and use "/", e.g. "worlds/Aetheria/geography.md". Folders are created automatically when a file is written.';
+const STUDIO_INTRO = 'The Agent Studio is the user\'s permanent file space, shared by all chats (unlike the per-run workspace): world notes, drafts, plans. Paths use "/", e.g. "worlds/Aetheria/geography.md".';
 
 /**
  * @param {{ fs: import('./studio-fs.js').StudioFS, lore: import('./lorebook.js').LorebookService }} services
@@ -862,7 +879,7 @@ export function buildToolDefinitions({ fs, lore, system, map, campaign, bestiary
         {
             name: 'studio_list',
             group: TOOL_GROUPS.studio,
-            description: `${STUDIO_INTRO} This tool lists folders and files (with size and last update). Call it before creating files, to reuse the existing organization.`,
+            description: `${STUDIO_INTRO} Lists folders and files: look before creating one, to reuse the existing organization.`,
             inputSchema: {
                 type: 'object',
                 properties: {
@@ -877,15 +894,15 @@ export function buildToolDefinitions({ fs, lore, system, map, campaign, bestiary
         {
             name: 'studio_read',
             group: TOOL_GROUPS.studio,
-            description: 'Read a text file from the Agent Studio. Long files come in pages: when "next_start_line" is present, call again with start_line set to it (and start_char, if "next_start_char" is present) to continue.',
+            description: 'Read a text file of the Agent Studio. Long files come in pages: continue with the start_line (and start_char) the result gives.',
             inputSchema: {
                 type: 'object',
                 properties: {
-                    path: { type: 'string', description: 'File path, e.g. "worlds/Aetheria/geography.md".' },
-                    start_line: { type: 'integer', description: 'First line to read (1-based, default 1).' },
-                    start_char: { type: 'integer', description: 'Position inside the first line, only to continue a very long line ("next_start_char").' },
-                    line_count: { type: 'integer', description: 'Number of lines to read (default: until the end).' },
-                    max_chars: { type: 'integer', description: 'Maximum characters returned (default 20000, max 60000).' },
+                    path: { type: 'string', description: 'File path.' },
+                    start_line: { type: 'integer', description: 'First line (default 1).' },
+                    start_char: { type: 'integer', description: 'Only to continue a very long line.' },
+                    line_count: { type: 'integer', description: 'Lines to read (default: all).' },
+                    max_chars: { type: 'integer', description: 'Default 20000, max 60000.' },
                 },
                 required: ['path'],
             },
@@ -895,13 +912,13 @@ export function buildToolDefinitions({ fs, lore, system, map, campaign, bestiary
         {
             name: 'studio_write',
             group: TOOL_GROUPS.studio,
-            description: 'Create or overwrite a text file in the Agent Studio (Markdown recommended). mode "replace" (default) replaces the whole file; "append" adds to the end and creates the file if it does not exist. Missing folders are created automatically. For small changes to an existing file prefer studio_edit.',
+            description: 'Create or overwrite a text file (Markdown) in the Agent Studio. "append" adds to the end. Folders are created automatically. For small changes use studio_edit.',
             inputSchema: {
                 type: 'object',
                 properties: {
                     path: { type: 'string', description: 'File path, e.g. "characters/Lyra.md".' },
-                    content: { type: 'string', description: 'Full text to write (or to append).' },
-                    mode: { type: 'string', enum: ['replace', 'append'], description: '"replace" (default) or "append".' },
+                    content: { type: 'string', description: 'Text to write.' },
+                    mode: { type: 'string', enum: ['replace', 'append'], description: 'Default "replace".' },
                 },
                 required: ['path', 'content'],
             },
@@ -911,14 +928,14 @@ export function buildToolDefinitions({ fs, lore, system, map, campaign, bestiary
         {
             name: 'studio_edit',
             group: TOOL_GROUPS.studio,
-            description: 'Edit an existing Agent Studio file by replacing an exact snippet of text. old_string must match the file exactly (spaces and line breaks included) and be unique, unless replace_all is true. Read the file first.',
+            description: 'Replace an exact snippet in an Agent Studio file. old_string must match exactly and be unique, unless replace_all is true. Read the file first.',
             inputSchema: {
                 type: 'object',
                 properties: {
                     path: { type: 'string', description: 'File path.' },
                     old_string: { type: 'string', description: 'Exact text to find.' },
-                    new_string: { type: 'string', description: 'Replacement text (can be empty to delete the snippet).' },
-                    replace_all: { type: 'boolean', description: 'Replace every occurrence (default false).' },
+                    new_string: { type: 'string', description: 'Replacement (empty deletes it).' },
+                    replace_all: { type: 'boolean', description: 'Replace every occurrence.' },
                 },
                 required: ['path', 'old_string', 'new_string'],
             },
@@ -928,13 +945,13 @@ export function buildToolDefinitions({ fs, lore, system, map, campaign, bestiary
         {
             name: 'studio_search',
             group: TOOL_GROUPS.studio,
-            description: 'Search text in Agent Studio files (file names and contents; case-insensitive by default). Returns the matching lines with file path and line number.',
+            description: 'Search text in the names and contents of Agent Studio files. Returns path, line number and line.',
             inputSchema: {
                 type: 'object',
                 properties: {
                     query: { type: 'string', description: 'Text to search for.' },
-                    path: { type: 'string', description: 'Limit the search to this folder (default: whole studio).' },
-                    limit: { type: 'integer', description: 'Maximum results (default 20, max 100).' },
+                    path: { type: 'string', description: 'Only inside this folder.' },
+                    limit: { type: 'integer', description: 'Default 20, max 100.' },
                     case_sensitive: { type: 'boolean', description: 'Default false.' },
                 },
                 required: ['query'],
@@ -945,7 +962,7 @@ export function buildToolDefinitions({ fs, lore, system, map, campaign, bestiary
         {
             name: 'studio_make_folder',
             group: TOOL_GROUPS.studio,
-            description: 'Create an empty folder in the Agent Studio. (studio_write already creates missing folders; use this only to prepare an empty structure.)',
+            description: 'Create an empty Agent Studio folder (studio_write already creates missing ones).',
             inputSchema: {
                 type: 'object',
                 properties: { path: { type: 'string', description: 'Folder path, e.g. "worlds/Aetheria".' } },
@@ -957,12 +974,12 @@ export function buildToolDefinitions({ fs, lore, system, map, campaign, bestiary
         {
             name: 'studio_move',
             group: TOOL_GROUPS.studio,
-            description: 'Move or rename a file or a folder (with its contents) in the Agent Studio. If "to" is an existing folder, the item is moved inside it. Use "" as "to" to move to the root.',
+            description: 'Move or rename a file or folder in the Agent Studio. "to" can be an existing folder; "" is the root.',
             inputSchema: {
                 type: 'object',
                 properties: {
-                    from: { type: 'string', description: 'Current path of the file or folder.' },
-                    to: { type: 'string', description: 'New path, or an existing destination folder.' },
+                    from: { type: 'string', description: 'Current path.' },
+                    to: { type: 'string', description: 'New path or destination folder.' },
                 },
                 required: ['from', 'to'],
             },
@@ -972,7 +989,7 @@ export function buildToolDefinitions({ fs, lore, system, map, campaign, bestiary
         {
             name: 'studio_delete',
             group: TOOL_GROUPS.studio,
-            description: 'Delete a file, or a folder with everything inside, from the Agent Studio. Items go to the Studio trash, where the user can restore them. Only delete when it is clearly what the user wants or the content is obsolete.',
+            description: 'Delete a file, or a folder with its contents, from the Agent Studio (the user can restore it from the trash). Only when the user clearly wants it.',
             inputSchema: {
                 type: 'object',
                 properties: { path: { type: 'string', description: 'File or folder path.' } },
@@ -986,11 +1003,11 @@ export function buildToolDefinitions({ fs, lore, system, map, campaign, bestiary
         {
             name: 'lorebook_list',
             group: TOOL_GROUPS.loreRead,
-            description: 'List the user\'s lorebooks (SillyTavern World Info). Lorebooks hold entries that are injected into the prompt when their keywords appear in the chat. "active_for" says where each one is in use right now: "global", "character" (primary book of the current character), "character_extra", "chat" or "persona"; an empty list means it is not active in this chat.',
+            description: 'List the user\'s lorebooks (World Info). "active_for" tells where each one is in use now (global, character, chat, persona); empty = not active in this chat.',
             inputSchema: {
                 type: 'object',
                 properties: {
-                    include_counts: { type: 'boolean', description: 'Also return how many entries each lorebook has (slower). Default false.' },
+                    include_counts: { type: 'boolean', description: 'Also count the entries (slower).' },
                 },
             },
             run: args => lore.list({ includeCounts: args.include_counts === true }),
@@ -999,14 +1016,14 @@ export function buildToolDefinitions({ fs, lore, system, map, campaign, bestiary
         {
             name: 'lorebook_read',
             group: TOOL_GROUPS.loreRead,
-            description: 'Read a lorebook. Without "uids" it returns a paginated summary of the entries (uid, title, keys, flags, content preview); when "next_offset" is present, call again with offset set to it. With "uids" it returns those entries in full, with every editable field.',
+            description: 'Read a lorebook. Without "uids": a summary of the entries, in pages (continue with "offset"). With "uids": those entries in full.',
             inputSchema: {
                 type: 'object',
                 properties: {
-                    book: { type: 'string', description: 'Lorebook name (from lorebook_list).' },
-                    uids: { type: 'array', items: { type: 'integer' }, description: 'Entries to read in full (max 25 per call).' },
-                    offset: { type: 'integer', description: 'Summary pagination offset (default 0).' },
-                    limit: { type: 'integer', description: 'Summary page size (default 100, max 300).' },
+                    book: { type: 'string', description: 'Lorebook name.' },
+                    uids: { type: 'array', items: { type: 'integer' }, description: 'Entries to read in full (max 25).' },
+                    offset: { type: 'integer', description: 'Where the page starts.' },
+                    limit: { type: 'integer', description: 'Page size (default 100).' },
                 },
                 required: ['book'],
             },
@@ -1018,13 +1035,13 @@ export function buildToolDefinitions({ fs, lore, system, map, campaign, bestiary
         {
             name: 'lorebook_search',
             group: TOOL_GROUPS.loreRead,
-            description: 'Search lorebook entries by text in title, keywords and content (case-insensitive). Omit "books" to search every lorebook.',
+            description: 'Search lorebook entries by title, keywords and content.',
             inputSchema: {
                 type: 'object',
                 properties: {
                     query: { type: 'string', description: 'Text to search for.' },
-                    books: { type: 'array', items: { type: 'string' }, description: 'Lorebook names to search (default: all).' },
-                    limit: { type: 'integer', description: 'Maximum results (default 20, max 100).' },
+                    books: { type: 'array', items: { type: 'string' }, description: 'Only these lorebooks (default: all).' },
+                    limit: { type: 'integer', description: 'Default 20, max 100.' },
                 },
                 required: ['query'],
             },
@@ -1036,7 +1053,7 @@ export function buildToolDefinitions({ fs, lore, system, map, campaign, bestiary
         {
             name: 'lorebook_create_entry',
             group: TOOL_GROUPS.loreWrite,
-            description: 'Create a new entry in an existing lorebook. A backup of the lorebook is saved automatically first. Always set "content"; normally also "comment" (title) and "key" (trigger keywords), or "constant": true for entries that must always be active.',
+            description: 'Create a lorebook entry. Besides "content", normally set "comment" (title) and "key" (triggers), or "constant": true. A backup is saved first.',
             inputSchema: {
                 type: 'object',
                 properties: {
@@ -1052,14 +1069,14 @@ export function buildToolDefinitions({ fs, lore, system, map, campaign, bestiary
         {
             name: 'lorebook_update_entry',
             group: TOOL_GROUPS.loreWrite,
-            description: 'Change fields of an existing lorebook entry; only the fields you pass are changed. For a targeted change inside long content, pass old_string and new_string (exact text) instead of rewriting "content". A backup of the lorebook is saved automatically first.',
+            description: 'Change a lorebook entry; only the fields you pass change. For a small change in a long content, pass old_string and new_string instead of "content". A backup is saved first.',
             inputSchema: {
                 type: 'object',
                 properties: {
                     book: { type: 'string', description: 'Lorebook name.' },
-                    uid: { type: 'integer', description: 'Entry uid (from lorebook_read or lorebook_search).' },
-                    old_string: { type: 'string', description: 'Exact text to find in the entry content (must be unique).' },
-                    new_string: { type: 'string', description: 'Text that replaces old_string.' },
+                    uid: { type: 'integer', description: 'Entry uid.' },
+                    old_string: { type: 'string', description: 'Exact text to find in the content.' },
+                    new_string: { type: 'string', description: 'Text that replaces it.' },
                     ...ENTRY_COMMON_FIELDS,
                 },
                 required: ['book', 'uid'],
@@ -1074,7 +1091,7 @@ export function buildToolDefinitions({ fs, lore, system, map, campaign, bestiary
         {
             name: 'lorebook_delete_entry',
             group: TOOL_GROUPS.loreWrite,
-            description: 'Delete an entry from a lorebook. A backup is saved automatically first, so the user can restore it. Prefer "disable": true (lorebook_update_entry) when the entry might be needed again.',
+            description: 'Delete a lorebook entry (a backup is saved first). If it may be needed again, prefer "disable": true.',
             inputSchema: {
                 type: 'object',
                 properties: {
@@ -1089,7 +1106,7 @@ export function buildToolDefinitions({ fs, lore, system, map, campaign, bestiary
         {
             name: 'lorebook_create_book',
             group: TOOL_GROUPS.loreWrite,
-            description: 'Create a new, empty lorebook. It is not linked to any chat or character: tell the user to link it in the World Info panel if it should be active.',
+            description: 'Create an empty lorebook. It starts inactive: tell the user to activate it in World Info.',
             inputSchema: {
                 type: 'object',
                 properties: { name: { type: 'string', description: 'Name of the new lorebook.' } },
@@ -1103,11 +1120,11 @@ export function buildToolDefinitions({ fs, lore, system, map, campaign, bestiary
         {
             name: 'system_info',
             group: TOOL_GROUPS.system,
-            description: 'Describe the user\'s RPG system: the dice method (e.g. 1d20 + modifier, or one d20 per attribute point keeping the highest), attributes, skills (each tied to an attribute) and their training levels, resources (like Vida/HP and Mana), stats (like Defesa = the DC to hit a character, Iniciativa), ability fields and body slots for items, with the descriptions the user wrote. No levels or XP. Read it once before working with sheets or checks.',
+            description: 'The user\'s RPG rules: dice method, attributes, skills and training levels, resources (Vida, Mana), stats (Defesa = DC to hit), power system, characteristics, ability fields and body slots. No levels or XP. Read it once before working with sheets or checks.',
             inputSchema: {
                 type: 'object',
                 properties: {
-                    section: { type: 'string', enum: ['all', 'rules', 'attributes', 'skills', 'resources', 'stats', 'power', 'abilities', 'items'], description: 'Part to return (default "all"). "rules" includes the dice method; "power" the power system, if the user has one; "skills" the training levels; "items" the body slots.' },
+                    section: { type: 'string', enum: ['all', 'rules', 'attributes', 'skills', 'resources', 'stats', 'power', 'traits', 'abilities', 'items'], description: 'Default "all".' },
                 },
             },
             run: args => system.systemInfo({ section: args.section }),
@@ -1116,21 +1133,22 @@ export function buildToolDefinitions({ fs, lore, system, map, campaign, bestiary
         {
             name: 'sheet_list',
             group: TOOL_GROUPS.system,
-            description: 'List the character sheets available in this chat with their resources, defense and ability names: the player\'s sheet (the user\'s character; location "player"), NPC sheets of this chat ("chat"), and NPC sheets linked to entries of lorebooks active in this chat ("lorebook").',
+            description: 'List the sheets of this chat with resources, defense, power, tags and abilities: the player, the NPCs of this chat ("chat") and those of active lorebooks ("lorebook").',
             inputSchema: {
                 type: 'object',
                 properties: {
-                    location: { type: 'string', enum: ['all', 'player', 'chat', 'lorebook'], description: 'Filter by where the sheet lives (default "all").' },
-                    role: { type: 'string', enum: ['npc', 'ally', 'enemy', 'monster', 'boss'], description: 'Only NPCs with this role.' },
+                    location: { type: 'string', enum: ['all', 'player', 'chat', 'lorebook'], description: 'Default "all".' },
+                    role: { type: 'string', enum: ['npc', 'ally', 'enemy', 'monster', 'boss'], description: 'Only this role.' },
+                    tag: { type: 'string', description: 'Only who has this tag or characteristic, e.g. "Konoha".' },
                 },
             },
-            run: args => system.listSheets({ location: args.location, role: args.role }),
+            run: args => system.listSheets({ location: args.location, role: args.role, tag: args.tag }),
             summarize: (args, result) => `Listou ${result.sheets.length} ficha(s)`,
         },
         {
             name: 'sheet_read',
             group: TOOL_GROUPS.system,
-            description: 'Read a character sheet in full: resources (current/max), stats (Defesa, Iniciativa...), attribute scores and modifiers, skill bonuses and totals, abilities (cost, check, effect, extra fields) and notes.',
+            description: 'Read a full sheet: who they are, resources, stats, attributes, skills, abilities, items, conditions and notes.',
             inputSchema: { type: 'object', properties: { sheet: SHEET_PARAM } },
             run: args => system.readSheet(args.sheet),
             summarize: (args, result) => `Leu a ficha de ${result.name}`,
@@ -1138,31 +1156,32 @@ export function buildToolDefinitions({ fs, lore, system, map, campaign, bestiary
         {
             name: 'sheet_create',
             group: TOOL_GROUPS.system,
-            description: 'Create an NPC or creature sheet in ONE call: role (npc, ally, enemy, monster, boss), threat (weak...boss fills balanced numbers and a basic attack), who they are (type, appearance, personality, goal, secret), abilities and items. For a group of equal creatures pass count (they are numbered: "Goblin 1", "Goblin 2"). It belongs to this chat; for a recurring character that has a lorebook entry, pass link_lorebook so it persists in every chat where that lorebook is active. Check the bestiary first: the user may already have that creature.',
+            description: 'Create an NPC or creature sheet in ONE call. "threat" fills balanced numbers and a basic attack; "count" makes a numbered group ("Goblin 1", "Goblin 2"). It lives in this chat; for a recurring character with a lorebook entry, pass link_lorebook. Check the bestiary first.',
             inputSchema: {
                 type: 'object',
                 properties: {
                     name: { type: 'string', description: 'Character name.' },
                     role: ROLE_PARAM,
                     threat: THREAT_PARAM,
-                    count: { type: 'integer', description: 'How many equal creatures to create (default 1, max 20).' },
+                    count: { type: 'integer', description: 'How many equal creatures (default 1, max 20).' },
                     ...POWER_PROPERTIES,
                     ...PROFILE_PROPERTIES,
-                    attitude: { type: 'string', description: 'How they feel about the player: hostil, desconfiado, neutro, amigável, aliado (or a short text).' },
+                    ...MARK_PROPERTIES,
+                    attitude: { type: 'string', description: 'Feeling about the player: hostil, desconfiado, neutro, amigável, aliado.' },
                     money: { type: 'integer', description: 'Money they carry.' },
-                    notes: { type: 'string', description: 'Short notes (equipment, conditions, traits).' },
+                    notes: { type: 'string', description: 'Short notes.' },
                     attributes: ATTRIBUTES_TEXT,
                     skills: SKILLS_TEXT,
                     resources: RESOURCES_TEXT,
                     stats: STATS_TEXT,
                     abilities: {
                         type: 'array',
-                        description: 'At most 3 signature abilities. Add others later with sheet_ability.',
+                        description: 'Up to 3 signature abilities; more with sheet_ability.',
                         items: { type: 'object', properties: pick(ABILITY_PROPERTIES, ['name', 'description', 'cost', 'check', 'effect', 'effect_mode']), required: ['name'] },
                     },
                     items: {
                         type: 'array',
-                        description: 'Main items carried. Add others, or more details, later with sheet_item.',
+                        description: 'Main items; more with sheet_item.',
                         items: { type: 'object', properties: pick(ITEM_PROPERTIES, ['name', 'description', 'quantity', 'slot', 'attack', 'damage', 'effect']), required: ['name'] },
                     },
                     link_lorebook: LORE_LINK_TEXT,
@@ -1179,6 +1198,8 @@ export function buildToolDefinitions({ fs, lore, system, map, campaign, bestiary
                 powerForm: args.power_form,
                 powerMultiplier: args.power_multiplier,
                 ...profileInput(args),
+                tags: args.tags,
+                traits: args.traits,
                 attitude: args.attitude,
                 money: args.money,
                 items: Array.isArray(args.items) ? args.items.map(itemInput) : undefined,
@@ -1198,24 +1219,25 @@ export function buildToolDefinitions({ fs, lore, system, map, campaign, bestiary
         {
             name: 'sheet_update',
             group: TOOL_GROUPS.system,
-            description: 'Change a sheet: name, notes, role, who the NPC is (type, appearance, personality, goal, secret), power rating (power), attribute scores, skill bonuses, stat bonuses (e.g. armor +2 Defesa), resource maximum/current; link it to a lorebook entry (link_lorebook) or move it back into this chat (unlink_lorebook). For damage, healing or spending during play prefer sheet_resource; for abilities use sheet_ability.',
+            description: 'Change a sheet, the player\'s included; only what you pass changes. For damage, healing or spending use sheet_resource; for abilities sheet_ability; for items sheet_item.',
             inputSchema: {
                 type: 'object',
                 properties: {
                     sheet: SHEET_PARAM,
                     name: { type: 'string', description: 'New name.' },
                     role: ROLE_PARAM,
-                    threat: { ...THREAT_PARAM, description: 'New power level. REPLACES attributes, Vida, Defesa and training with balanced values (others you pass win over it).' },
+                    threat: { ...THREAT_PARAM, description: 'New power level: REPLACES attributes, Vida, Defesa and training.' },
                     ...POWER_PROPERTIES,
                     ...PROFILE_PROPERTIES,
-                    notes: { type: 'string', description: 'New notes (replaces the old ones).' },
-                    attitude: { type: 'string', description: 'How this NPC feels about the player now: hostil, desconfiado, neutro, amigável, aliado (or a short free text). Update it when the relationship changes.' },
+                    ...MARK_PROPERTIES,
+                    notes: { type: 'string', description: 'New notes (replaces them).' },
+                    attitude: { type: 'string', description: 'Feeling about the player now. Update it when the relationship changes.' },
                     attributes: ATTRIBUTES_TEXT,
                     skills: SKILLS_TEXT,
                     stats: STATS_TEXT,
                     resources: RESOURCES_TEXT,
                     link_lorebook: LORE_LINK_TEXT,
-                    unlink_lorebook: { type: 'boolean', description: 'Move a lorebook-linked sheet back into this chat only.' },
+                    unlink_lorebook: { type: 'boolean', description: 'Move a lorebook sheet back to this chat only.' },
                 },
             },
             accepts: { ...SHEET_ACCEPTS, link_lorebook: LORE_LINK },
@@ -1233,14 +1255,14 @@ export function buildToolDefinitions({ fs, lore, system, map, campaign, bestiary
             group: TOOL_GROUPS.system,
             // Só aparece para a IA quando o sistema do usuário usa transformações.
             when: () => system.usesForms(),
-            description: 'Put a character into a transformation of the user\'s power system, take them out of it ("form": "base"), or unlock one for them. Power, bonuses, cost and duration are applied automatically: do not multiply anything by hand. The available ones are in the game state and in system_info section "power".',
+            description: 'Put a character into a transformation of the user\'s power system, out of it ("form": "base"), or unlock one. Power, bonuses, cost and duration are applied automatically. The available ones are in the game state.',
             inputSchema: {
                 type: 'object',
                 properties: {
                     sheet: SHEET_PARAM,
-                    form: { type: 'string', description: 'Transformation name, e.g. "Kaioken". "base" goes back to normal.' },
-                    action: { type: 'string', enum: ['enter', 'leave', 'unlock'], description: 'Default "enter". "unlock" only teaches it, without transforming.' },
-                    effect: { type: 'string', description: 'Only for a form marked "variável" or one that is not in the list yet: "x3", "+500", "+30%" or "x2 +500".' },
+                    form: { type: 'string', description: 'Transformation name, e.g. "Kaioken", or "base".' },
+                    action: { type: 'string', enum: ['enter', 'leave', 'unlock'], description: 'Default "enter". "unlock" only teaches it.' },
+                    effect: { type: 'string', description: 'Only for a "variável" form or a new one: "x3", "+500", "+30%".' },
                     description: { type: 'string', description: 'Only for a new form: what it looks like.' },
                 },
                 required: ['form'],
@@ -1251,14 +1273,14 @@ export function buildToolDefinitions({ fs, lore, system, map, campaign, bestiary
         {
             name: 'sheet_resource',
             group: TOOL_GROUPS.system,
-            description: 'Change a resource during play (e.g. Vida/HP, Mana): "delta" for damage, healing or spending (negative = lose, positive = recover) or "set" for an exact value. Kept between 0 and the maximum. Do it whenever the story causes damage, healing or resource use, so the sheet stays accurate.',
+            description: 'Change a resource (Vida, Mana...): "delta" for damage, healing or spending, or "set" for an exact value. Do it whenever the story causes it.',
             inputSchema: {
                 type: 'object',
                 properties: {
                     sheet: SHEET_PARAM,
-                    resource: { type: 'string', description: 'Resource name, e.g. "Vida" or "Mana".' },
-                    delta: { type: 'integer', description: 'Change, e.g. -4 (damage) or 3 (healing).' },
-                    set: { type: 'integer', description: 'Exact new value (instead of delta).' },
+                    resource: { type: 'string', description: 'e.g. "Vida".' },
+                    delta: { type: 'integer', description: '-4 = damage, 3 = healing.' },
+                    set: { type: 'integer', description: 'Exact new value.' },
                 },
                 required: ['resource'],
             },
@@ -1268,15 +1290,15 @@ export function buildToolDefinitions({ fs, lore, system, map, campaign, bestiary
         {
             name: 'sheet_ability',
             group: TOOL_GROUPS.system,
-            description: 'Add, update or remove an ability (spell, power, technique, special attack) on a sheet. An ability has a cost (e.g. 3 Mana), a check rolled to hit (skill/attribute), an effect (dice like "2d6+FOR" are rolled on use, or plain text) and the user\'s extra fields (Alcance, Duração, Recarga...). For "update"/"remove", pass the current name in "ability"; for "update" only the fields you pass change.',
+            description: 'Add, update or remove an ability (spell, power, technique). For update/remove pass its current name in "ability"; only the fields you pass change.',
             inputSchema: {
                 type: 'object',
                 properties: {
                     sheet: SHEET_PARAM,
                     action: { type: 'string', enum: ['add', 'update', 'remove'], description: 'Default "add".' },
-                    ability: { type: 'string', description: 'Current name of the ability to update/remove.' },
+                    ability: { type: 'string', description: 'Current name (update/remove).' },
                     ...ABILITY_PROPERTIES,
-                    name: { type: 'string', description: 'Name of the new ability (add) or new name (update).' },
+                    name: { type: 'string', description: 'Name (add) or new name (update).' },
                     fields: ABILITY_FIELDS_TEXT,
                 },
             },
@@ -1296,18 +1318,18 @@ export function buildToolDefinitions({ fs, lore, system, map, campaign, bestiary
         {
             name: 'ability_use',
             group: TOOL_GROUPS.system,
-            description: 'Use an ability from a sheet: pays its cost (fails if there is not enough), rolls its check against "dc" or against the target\'s defense stat, and rolls its effect dice. With apply "damage" the effect total is subtracted from the target\'s resource (Vida by default) if it hits; with "heal" it is added (to the target, or to the user without a target). Results are random and recorded for the user: narrate according to them, never invent or reroll.',
+            description: 'Use an ability: pays the cost, rolls the check against the target\'s defense (or dc), rolls the effect and applies the damage or healing. The sheets are already updated: narrate the result as it is.',
             inputSchema: {
                 type: 'object',
                 properties: {
                     sheet: SHEET_PARAM,
                     ability: { type: 'string', description: 'Ability name.' },
-                    target: { type: 'string', description: 'Target sheet name (its defense stat becomes the DC).' },
+                    target: { type: 'string', description: 'Target sheet.' },
                     dc: { type: 'integer', description: 'Fixed difficulty instead of the target\'s defense.' },
-                    apply: { type: 'string', enum: ['none', 'damage', 'heal'], description: 'Apply the effect total to a resource. Default: the ability\'s own effect_mode.' },
-                    resource: { type: 'string', description: 'Resource affected by apply (default: the first one, usually Vida).' },
+                    apply: { type: 'string', enum: ['none', 'damage', 'heal'], description: 'Default: the ability\'s own mode.' },
+                    resource: { type: 'string', description: 'Resource affected (default Vida).' },
                     mode: { type: 'string', enum: ['normal', 'advantage', 'disadvantage'], description: 'Default "normal".' },
-                    bonus: { type: 'integer', description: 'Situational bonus or penalty to the check.' },
+                    bonus: { type: 'integer', description: 'Situational bonus or penalty.' },
                 },
                 required: ['ability'],
             },
@@ -1326,16 +1348,16 @@ export function buildToolDefinitions({ fs, lore, system, map, campaign, bestiary
         {
             name: 'bestiary',
             group: TOOL_GROUPS.system,
-            description: 'The user\'s bestiary: reusable NPC and creature templates, shared by all chats. "list" (optionally with query/role) shows what exists; "read" shows one in full; "spawn" creates copies of a template as sheets in this chat (count for a group); "save" stores a sheet of this chat as a template (use it for creatures worth reusing); "remove" deletes a template. Before creating a common creature with sheet_create, look here.',
+            description: 'The user\'s reusable creatures, shared by all chats: "list" and "read" them, "spawn" copies into this chat, "save" a sheet of this chat as a template, "remove" one. Look here before creating a common creature.',
             inputSchema: {
                 type: 'object',
                 properties: {
                     action: { type: 'string', enum: ['list', 'read', 'spawn', 'save', 'remove'], description: 'Default "list".' },
-                    creature: { type: 'string', description: 'Template name (read, spawn, remove), or the name to save it as (save).' },
-                    count: { type: 'integer', description: 'spawn: how many copies (default 1, max 20).' },
-                    new_name: { type: 'string', description: 'spawn: name for the copies instead of the template name.' },
-                    sheet: { type: 'string', description: 'save: the sheet of this chat to store.' },
-                    query: { type: 'string', description: 'list: text to filter by name or type.' },
+                    creature: { type: 'string', description: 'Template name.' },
+                    count: { type: 'integer', description: 'spawn: how many (default 1, max 20).' },
+                    new_name: { type: 'string', description: 'spawn: another name for the copies.' },
+                    sheet: { type: 'string', description: 'save: sheet to store.' },
+                    query: { type: 'string', description: 'list: filter by name or type.' },
                     role: { type: 'string', enum: ['npc', 'ally', 'enemy', 'monster', 'boss'], description: 'list: only this role.' },
                 },
             },
@@ -1359,7 +1381,7 @@ export function buildToolDefinitions({ fs, lore, system, map, campaign, bestiary
         {
             name: 'sheet_delete',
             group: TOOL_GROUPS.system,
-            description: 'Delete an NPC sheet that is no longer needed (the player\'s sheet cannot be deleted).',
+            description: 'Delete an NPC sheet that is no longer needed.',
             inputSchema: { type: 'object', properties: { sheet: { type: 'string', description: 'Sheet name or id.' } }, required: ['sheet'] },
             run: (args, context) => system.deleteSheet(args.sheet, { runId: context.runId }),
             summarize: (args, result) => `Excluiu a ficha de ${result.deleted}`,
@@ -1367,21 +1389,21 @@ export function buildToolDefinitions({ fs, lore, system, map, campaign, bestiary
         {
             name: 'system_roll',
             group: TOOL_GROUPS.system,
-            description: 'Roll a check for a sheet with the user\'s dice method (it may be 1d20+modifier, several d20 keeping the highest, etc.: the tool does all the math). Pass the skill, attribute or stat, and a difficulty (dc) or a target sheet ("against": the target\'s defense becomes the DC, for attacks). Read "read_this" and "outcome" in the result: SUCCESS / FAILURE / CRITICAL SUCCESS / CRITICAL FAILURE, the total and the margin are final. Narrate exactly that outcome; never invent, change, recompute or reroll a result. "advantage"/"disadvantage" add/remove one die. Conditions and equipped items are already included.',
+            description: 'Roll a check with the user\'s dice method. Give a dc, or "against" a target sheet (uses its defense; for attacks). Conditions and equipment are already included. The outcome is final: narrate it, never invent, change or reroll.',
             inputSchema: {
                 type: 'object',
                 properties: {
                     sheet: SHEET_PARAM,
-                    check: { type: 'string', description: 'Skill, attribute or stat to test, e.g. "Furtividade", "Força", "Iniciativa".' },
-                    dc: { type: 'integer', description: 'Difficulty: 10 easy, 15 medium, 20 hard, 25 very hard.' },
-                    against: { type: 'string', description: 'Target sheet name: its defense stat is used as the DC (attacks).' },
-                    against_stat: { type: 'string', description: 'Use another stat of the target as the DC (default: its defense stat).' },
+                    check: { type: 'string', description: 'Skill, attribute or stat, e.g. "Furtividade".' },
+                    dc: { type: 'integer', description: 'Difficulty: 10 easy, 15 medium, 20 hard.' },
+                    against: { type: 'string', description: 'Target sheet.' },
+                    against_stat: { type: 'string', description: 'Another stat of the target as the DC.' },
                     mode: { type: 'string', enum: ['normal', 'advantage', 'disadvantage'], description: 'Default "normal".' },
-                    bonus: { type: 'integer', description: 'Situational bonus or penalty (e.g. +2 for good tools, -2 for darkness).' },
-                    extra_dice: { type: 'integer', description: 'Extra dice for this roll (+1 or -1), for dice methods with several dice.' },
-                    against_check: { type: 'string', description: 'OPPOSED roll: with "against", the target rolls this skill/attribute too (e.g. sneaking vs "Percepção", grappling vs "Atletismo"); the higher total wins, a tie goes to the target.' },
-                    secret: { type: 'boolean', description: 'Narrator-only roll (e.g. the player\'s perception of a hidden trap): you get the result but must not reveal the roll or the numbers.' },
-                    reason: { type: 'string', description: 'Short description of what is being attempted.' },
+                    bonus: { type: 'integer', description: 'Situational, e.g. 2 or -2.' },
+                    extra_dice: { type: 'integer', description: '1 or -1 extra dice, for methods with several dice.' },
+                    against_check: { type: 'string', description: 'OPPOSED roll: the target rolls this too, e.g. "Percepção"; the higher wins.' },
+                    secret: { type: 'boolean', description: 'Narrator-only: do not reveal the roll.' },
+                    reason: { type: 'string', description: 'What is attempted, in a few words.' },
                 },
                 required: ['check'],
             },
@@ -1402,15 +1424,15 @@ export function buildToolDefinitions({ fs, lore, system, map, campaign, bestiary
         {
             name: 'sheet_item',
             group: TOOL_GROUPS.system,
-            description: 'Add, update, remove or transfer an item on a sheet. "transfer" moves an item (or "all", with the money) from "sheet" to the sheet in "to": giving, trading, looting a fallen enemy. Types: "weapon" (attack = skill/attribute rolled to hit, damage = dice like "1d8+FOR" or "3d6", damage_type, range), "armor" (use bonus_target "Defesa"), "consumable" (effect = dice like "2d4+2" applied when used, healing by default, spends 1: potions, bombs, food), "tool", "other". "slot" equips it on a body part (see system_info section "items") or puts it in the backpack ("mochila"); bonuses only count while equipped. "value" is the price in the user\'s currency. Use quantity_delta to consume or gain. For "update"/"remove", pass the current name in "item". To attack with a weapon or drink a potion, use item_use.',
+            description: 'Add, update, remove or transfer an item. Weapons have attack + damage, armor a bonus to "Defesa", consumables an effect. "slot" equips it ("mochila" = backpack); bonuses only count while equipped. "transfer" gives it (or "all", with the money) to the sheet in "to": gifts, trades, loot. To attack or drink, use item_use.',
             inputSchema: {
                 type: 'object',
                 properties: {
                     sheet: SHEET_PARAM,
-                    action: { type: 'string', enum: ['add', 'update', 'remove', 'transfer'], description: 'Default "add" (the same item in the same place stacks the quantity).' },
-                    item: { type: 'string', description: 'Current name of the item to update/remove/transfer ("all" transfers everything).' },
-                    to: { type: 'string', description: 'transfer: sheet that receives the item.' },
-                    quantity_delta: { type: 'integer', description: 'Change in quantity, e.g. -1 when a potion is drunk.' },
+                    action: { type: 'string', enum: ['add', 'update', 'remove', 'transfer'], description: 'Default "add" (equal items stack).' },
+                    item: { type: 'string', description: 'Current name (update/remove/transfer), or "all".' },
+                    to: { type: 'string', description: 'transfer: who receives.' },
+                    quantity_delta: { type: 'integer', description: 'e.g. -1 when one is spent.' },
                     ...ITEM_PROPERTIES,
                 },
             },
@@ -1438,18 +1460,18 @@ export function buildToolDefinitions({ fs, lore, system, map, campaign, bestiary
         {
             name: 'item_use',
             group: TOOL_GROUPS.system,
-            description: 'Use an item from a sheet. WEAPON: rolls its attack check against the target\'s defense (or a dc) and, on a hit, rolls its damage (a critical success multiplies the damage dice) and subtracts it from the target\'s Vida (apply "none" to only roll). CONSUMABLE (potion, bomb, food) or any item with an effect: rolls the effect, applies it to the user (or to "target") and spends 1. Read "read_this": the sheets are already updated, do not apply it again.',
+            description: 'Use an item. Weapon: rolls the attack against the target\'s defense (or dc) and applies the damage. Consumable: applies the effect to the user (or target) and spends 1. The sheets are already updated: narrate the result as it is.',
             inputSchema: {
                 type: 'object',
                 properties: {
                     sheet: SHEET_PARAM,
-                    item: { type: 'string', description: 'Item name, e.g. "Espada Longa" or "Poção de Cura".' },
-                    target: { type: 'string', description: 'Target sheet: who is attacked (weapon) or who receives the effect (consumable; default: the user).' },
-                    dc: { type: 'integer', description: 'Weapon attack against a fixed difficulty (target without a sheet).' },
+                    item: { type: 'string', description: 'Item name.' },
+                    target: { type: 'string', description: 'Who is attacked or receives the effect (default: the user).' },
+                    dc: { type: 'integer', description: 'Fixed difficulty, for a target without a sheet.' },
                     mode: { type: 'string', enum: ['normal', 'advantage', 'disadvantage'], description: 'Default "normal".' },
-                    bonus: { type: 'integer', description: 'Situational bonus or penalty to the attack.' },
-                    apply: { type: 'string', enum: ['damage', 'none'], description: 'Weapon: "damage" (default with a target) applies the damage; "none" only rolls.' },
-                    resource: { type: 'string', description: 'Resource the weapon damage hits (default: the first one, usually Vida).' },
+                    bonus: { type: 'integer', description: 'Situational bonus or penalty.' },
+                    apply: { type: 'string', enum: ['damage', 'none'], description: '"none" only rolls.' },
+                    resource: { type: 'string', description: 'Resource hit (default Vida).' },
                 },
                 required: ['item'],
             },
@@ -1470,30 +1492,30 @@ export function buildToolDefinitions({ fs, lore, system, map, campaign, bestiary
         {
             name: 'map_look',
             group: TOOL_GROUPS.map,
-            description: 'Look at the map: where the player is (or a given place): path (world › region › local), summary, details, narrator-only secret, places inside, exits (connections, with unexplored/locked/hidden flags), residents and NPCs with sheets who are here. The map has three levels: world (continents, kingdoms), region (cities, wilderness) and local (taverns, shops, rooms). Only the current place goes into the prompt automatically, so look things up here instead of guessing.',
-            inputSchema: { type: 'object', properties: { place: { ...PLACE_PARAM, description: 'Place to look at (default: where the player is).' } } },
+            description: 'Look at where the player is, or at another place: summary, details, secret, places inside, exits and who is there. Levels: world (kingdoms) › region (cities, wilds) › local (taverns, rooms).',
+            inputSchema: { type: 'object', properties: { place: { ...PLACE_PARAM, description: 'Default: where the player is.' } } },
             run: args => map.look({ place: args.place }),
             summarize: (args, result) => (result.name ? `Olhou o mapa: ${result.path}` : 'Olhou o mapa (vazio)'),
         },
         {
             name: 'map_create',
             group: TOOL_GROUPS.map,
-            description: 'Create a place on the map when the story introduces or reaches it. Level: "world" (largest areas), "region" (city, forest, district; inside a world-level place) or "local" (specific place; inside a region or another local). Without "parent", a region goes into the current world-level place and a local into the current region. Use connect_to to link it to neighbouring places, residents for NPCs without sheets, and move_player_here when the player arrives there now. Places the player only hears about can be created with known: false.',
+            description: 'Create a place when the story introduces or reaches it. "world" = largest areas, "region" = city or forest (inside a world), "local" = specific place (inside a region or local). Without "parent", it goes inside the current place of the level above.',
             inputSchema: {
                 type: 'object',
                 properties: {
                     name: { type: 'string', description: 'Place name.' },
-                    level: { type: 'string', enum: ['world', 'region', 'local'], description: 'Default: one level below the parent (local if unsure).' },
+                    level: { type: 'string', enum: ['world', 'region', 'local'], description: 'Default: one below the parent.' },
                     parent: { ...PLACE_PARAM, description: 'Containing place.' },
-                    type: { type: 'string', description: 'Short type: tavern, city, forest, kingdom...' },
-                    summary: { type: 'string', description: '1-2 sentences of what is noticed there (goes into the prompt while the player is there).' },
-                    details: { type: 'string', description: 'More detail for the narrator (looked up with map_look).' },
-                    secret: { type: 'string', description: 'Hidden fact only the narrator knows.' },
+                    type: { type: 'string', description: 'tavern, city, forest...' },
+                    summary: { type: 'string', description: '1-2 sentences of what is noticed there.' },
+                    details: { type: 'string', description: 'More detail for the narrator.' },
+                    secret: { type: 'string', description: 'Only the narrator knows.' },
                     residents: RESIDENTS_TEXT,
-                    connect_to: { type: 'string', description: `Existing places it connects to and how, e.g. ${EXAMPLES.connections}. Marks: (locked), (hidden) = secret passage, (one way).` },
+                    connect_to: { type: 'string', description: `Existing places it connects to, e.g. ${EXAMPLES.connections}. Marks: (locked), (hidden), (one way).` },
                     lorebook_entries: LORE_REFS_TEXT,
-                    known: { type: 'boolean', description: 'Whether the player knows this place exists (default true).' },
-                    move_player_here: { type: 'boolean', description: 'Also move the player here now.' },
+                    known: { type: 'boolean', description: 'Whether the player knows it exists (default true).' },
+                    move_player_here: { type: 'boolean', description: 'The player arrives there now.' },
                 },
                 required: ['name'],
             },
@@ -1518,22 +1540,22 @@ export function buildToolDefinitions({ fs, lore, system, map, campaign, bestiary
         {
             name: 'map_update',
             group: TOOL_GROUPS.map,
-            description: 'Change a place: name, type, summary, details, secret, parent; add or remove residents (NPCs without sheets); link lorebook entries (activated only while the player is there); mark it as known/unknown to the player. Default place: where the player is.',
+            description: 'Change a place; only what you pass changes.',
             inputSchema: {
                 type: 'object',
                 properties: {
-                    place: { ...PLACE_PARAM, description: 'Place to change (default: where the player is).' },
+                    place: { ...PLACE_PARAM, description: 'Default: where the player is.' },
                     name: { type: 'string', description: 'New name.' },
                     type: { type: 'string', description: 'New type.' },
                     summary: { type: 'string', description: 'New summary.' },
-                    details: { type: 'string', description: 'New details (replaces).' },
-                    secret: { type: 'string', description: 'New secret (replaces).' },
-                    parent: { ...PLACE_PARAM, description: 'Move it inside another place ("none" for no parent).' },
+                    details: { type: 'string', description: 'New details (replaces them).' },
+                    secret: { type: 'string', description: 'New secret (replaces it).' },
+                    parent: { ...PLACE_PARAM, description: 'Move it inside another place, or "none".' },
                     add_residents: RESIDENTS_TEXT,
                     remove_residents: { type: 'array', items: { type: 'string', description: 'Resident name.' }, description: 'Residents to remove.' },
                     link_lorebook: LORE_REFS_TEXT,
                     unlink_lorebook: { type: 'string', description: 'Lorebook entries to unlink, same format.' },
-                    known: { type: 'boolean', description: 'Whether the player knows this place.' },
+                    known: { type: 'boolean', description: 'Whether the player knows it.' },
                 },
             },
             accepts: { add_residents: RESIDENT_LIST, link_lorebook: LORE_REFS, unlink_lorebook: LORE_REFS },
@@ -1557,17 +1579,17 @@ export function buildToolDefinitions({ fs, lore, system, map, campaign, bestiary
         {
             name: 'map_connect',
             group: TOOL_GROUPS.map,
-            description: 'Connect two places (or change/remove a connection): doors between rooms, streets between buildings, roads between cities, borders between kingdoms. Default "from": where the player is.',
+            description: 'Connect two places (door, street, road, portal), or change or remove a connection.',
             inputSchema: {
                 type: 'object',
                 properties: {
-                    from: { ...PLACE_PARAM, description: 'First place (default: where the player is).' },
+                    from: { ...PLACE_PARAM, description: 'Default: where the player is.' },
                     to: { ...PLACE_PARAM, description: 'Second place.' },
-                    description: { type: 'string', description: 'How they connect: door, road (2 days north), stairs, portal...' },
+                    description: { type: 'string', description: 'How: door, stairs, road (2 days north)...' },
                     two_way: { type: 'boolean', description: 'Default true.' },
-                    locked: { type: 'boolean', description: 'Locked/blocked.' },
-                    hidden: { type: 'boolean', description: 'Secret (not shown to the player in the prompt).' },
-                    remove: { type: 'boolean', description: 'Remove the connection instead.' },
+                    locked: { type: 'boolean', description: 'Locked or blocked.' },
+                    hidden: { type: 'boolean', description: 'Secret: not shown to the player.' },
+                    remove: { type: 'boolean', description: 'Remove it instead.' },
                 },
                 required: ['to'],
             },
@@ -1586,7 +1608,7 @@ export function buildToolDefinitions({ fs, lore, system, map, campaign, bestiary
         {
             name: 'map_move',
             group: TOOL_GROUPS.map,
-            description: 'Move the player (default) or an NPC to a place. Do it EVERY time the player changes location in the story, so the location in the prompt stays correct. "who" can be an NPC with a sheet or a resident without a sheet; to "none" takes an NPC off the map.',
+            description: 'Move the player (default) or an NPC. Do it EVERY time the player changes location. "to": "none" takes an NPC off the map.',
             inputSchema: {
                 type: 'object',
                 properties: {
@@ -1601,12 +1623,12 @@ export function buildToolDefinitions({ fs, lore, system, map, campaign, bestiary
         {
             name: 'map_search',
             group: TOOL_GROUPS.map,
-            description: 'Search places by name, type, description or residents (ignores accents/case).',
+            description: 'Search places by name, type, description or residents.',
             inputSchema: {
                 type: 'object',
                 properties: {
                     query: { type: 'string', description: 'Text to search for.' },
-                    limit: { type: 'integer', description: 'Maximum results (default 20).' },
+                    limit: { type: 'integer', description: 'Default 20.' },
                 },
                 required: ['query'],
             },
@@ -1616,15 +1638,15 @@ export function buildToolDefinitions({ fs, lore, system, map, campaign, bestiary
         {
             name: 'sheet_money',
             group: TOOL_GROUPS.system,
-            description: 'Money of a sheet (the currency name is the user\'s, e.g. "Moedas"). "delta": gain (positive) or spend (negative); "set" for an exact amount; with "to", pay that amount to another sheet (shop, bribe, reward between characters). Spending more than the sheet has is refused. Update it every time the story involves buying, selling, paying, looting or receiving money.',
+            description: 'Change the money of a sheet: "delta" (30 gain, -15 spend), "set", or "to" to pay another sheet. Spending more than there is is refused. Do it whenever the story involves money.',
             inputSchema: {
                 type: 'object',
                 properties: {
                     sheet: SHEET_PARAM,
-                    delta: { type: 'integer', description: 'Change: 30 (gain) or -15 (spend). With "to": the amount paid.' },
-                    set: { type: 'integer', description: 'Exact new amount (instead of delta).' },
-                    to: { type: 'string', description: 'Another sheet that receives the money.' },
-                    reason: { type: 'string', description: 'What it was for, e.g. "espada curta".' },
+                    delta: { type: 'integer', description: 'Change; with "to", the amount paid.' },
+                    set: { type: 'integer', description: 'Exact new amount.' },
+                    to: { type: 'string', description: 'Sheet that receives it.' },
+                    reason: { type: 'string', description: 'What it was for.' },
                 },
             },
             run: (args, context) => system.money(args.sheet, { delta: args.delta, set: args.set, to: args.to, reason: args.reason, runId: context.runId }),
@@ -1633,11 +1655,11 @@ export function buildToolDefinitions({ fs, lore, system, map, campaign, bestiary
         {
             name: 'sheet_rest',
             group: TOOL_GROUPS.system,
-            description: 'Rest for one sheet, several, the "party" (player + allies) or "all" sheets in the scene. "long" (a night\'s sleep, default): every resource back to its maximum and conditions with a duration end. "short" (a pause of about an hour): each resource recovers half of its maximum. Then advance the clock with game_time.',
+            description: 'Rest. "long" (a night, default): resources back to the maximum, timed conditions end. "short": recovers half. Then advance game_time.',
             inputSchema: {
                 type: 'object',
                 properties: {
-                    sheet: { type: 'string', description: 'Sheet name, "party" or "all". Default: the player.' },
+                    sheet: { type: 'string', description: 'Name, "party" (player + allies) or "all". Default: the player.' },
                     sheets: { type: 'array', items: { type: 'string', description: 'Sheet name.' }, description: 'Several sheets at once.' },
                     kind: { type: 'string', enum: ['long', 'short'], description: 'Default "long".' },
                 },
@@ -1648,13 +1670,13 @@ export function buildToolDefinitions({ fs, lore, system, map, campaign, bestiary
         {
             name: 'roll_dice',
             group: TOOL_GROUPS.system,
-            description: 'Roll a free dice expression that is not a check: damage without an ability ("1d8+2"), random tables and chances ("1d100", "1d6"), loot ("3d6" coins). Attribute/skill names can be used as terms ("1d8+FOR"), from "sheet" or the player. Use the total exactly as returned; never invent numbers. For checks against a difficulty use system_roll instead.',
+            description: 'Roll dice that are not a check: loose damage ("1d8+2"), chances and tables ("1d100"), loot. Attribute names work ("1d8+FOR"). Use the total as it comes. For checks use system_roll.',
             inputSchema: {
                 type: 'object',
                 properties: {
-                    expression: { type: 'string', description: 'Dice and numbers, e.g. "2d6+3", "1d100", "d20-1", "1d8+FOR".' },
-                    sheet: { type: 'string', description: 'Sheet whose attributes/skills may appear in the expression (optional).' },
-                    reason: { type: 'string', description: 'What it is for, e.g. "dano da queda".' },
+                    expression: { type: 'string', description: 'e.g. "2d6+3", "1d100", "1d8+FOR".' },
+                    sheet: { type: 'string', description: 'Whose attributes to use (default: the player).' },
+                    reason: { type: 'string', description: 'What it is for.' },
                     secret: { type: 'boolean', description: 'Narrator-only: do not reveal the roll.' },
                 },
                 required: ['expression'],
@@ -1665,17 +1687,17 @@ export function buildToolDefinitions({ fs, lore, system, map, campaign, bestiary
         {
             name: 'sheet_condition',
             group: TOOL_GROUPS.system,
-            description: 'Add, update, remove or clear a CONDITION on a sheet: poisoned, stunned, blessed, prone, hidden, exhausted... A condition can change checks (value + target: "checks" = every check, or a skill/attribute/stat like "Defesa") and can last a number of combat rounds (it ends by itself when rounds run out; without rounds it lasts until removed). Conditions are applied automatically to system_roll and shown in the game state.',
+            description: 'Add, remove or clear a condition: poisoned, stunned, blessed, hidden... It can change checks ("value" + "target") and end by itself after some combat rounds. Applied automatically to rolls.',
             inputSchema: {
                 type: 'object',
                 properties: {
                     sheet: SHEET_PARAM,
-                    action: { type: 'string', enum: ['add', 'remove', 'clear'], description: '"add" also updates an existing condition with the same name. Default "add".' },
+                    action: { type: 'string', enum: ['add', 'remove', 'clear'], description: 'Default "add" (also updates).' },
                     name: { type: 'string', description: 'Condition name, e.g. "Envenenado".' },
-                    description: { type: 'string', description: 'What it does in the story (e.g. "loses 1 Vida at the start of each turn").' },
-                    target: { type: 'string', description: '"checks" (all checks) or a skill, attribute or stat name. Needed if value is set.' },
-                    value: { type: 'integer', description: 'Modifier while the condition lasts, e.g. -2 or +1.' },
-                    rounds: { type: 'integer', description: 'How many combat rounds it lasts. Omit for "until removed".' },
+                    description: { type: 'string', description: 'What it does in the story.' },
+                    target: { type: 'string', description: '"checks" (all) or a skill, attribute or stat. Needed with "value".' },
+                    value: { type: 'integer', description: 'e.g. -2.' },
+                    rounds: { type: 'integer', description: 'Combat rounds it lasts. Omit = until removed.' },
                 },
                 required: ['sheet'],
             },
@@ -1695,14 +1717,14 @@ export function buildToolDefinitions({ fs, lore, system, map, campaign, bestiary
         {
             name: 'combat',
             group: TOOL_GROUPS.campaign,
-            description: 'Combat tracker for this chat. NPCs at 0 Vida are skipped. "start" with the participants (sheet names roll initiative automatically; creatures without a sheet roll 1d20, or take a fixed value written as "Lobo 2: 12") and returns the turn order. Then narrate ONE turn at a time and call "next" when a creature has acted: on each new round, conditions with a duration lose a round. "add"/"remove" participants (reinforcements, fled, died), "end" when the fight is over, "status" to see whose turn it is. The current round, order and whose turn it is also appear in the game state in the prompt.',
+            description: 'Combat tracker. "start" with the participants rolls the initiative and gives the order. Narrate ONE turn at a time and call "next" after each creature acts. "add"/"remove" participants; "end" when it is over. Fallen NPCs are skipped.',
             inputSchema: {
                 type: 'object',
                 properties: {
                     action: { type: 'string', enum: ['start', 'next', 'add', 'remove', 'end', 'status'], description: 'Default "status".' },
                     participants: {
                         type: 'array',
-                        description: 'For start/add/remove: sheet or creature names, e.g. ["Aria", "Goblin 1", "Lobo: 12"] (the number is a fixed initiative, optional).',
+                        description: 'Names, e.g. ["Aria", "Goblin 1", "Lobo: 12"] (the number fixes the initiative).',
                         items: { type: 'string', description: 'Name.' },
                     },
                 },
@@ -1716,22 +1738,22 @@ export function buildToolDefinitions({ fs, lore, system, map, campaign, bestiary
         {
             name: 'quest',
             group: TOOL_GROUPS.campaign,
-            description: 'Quest journal of this chat: missions, jobs, promises, mysteries the player is pursuing. "create" when the player accepts or discovers a goal (title, description, objectives, giver, reward, secret = narrator-only truth). "update" to add/complete/uncheck/remove objectives (by number or text) and change fields. "complete" or "fail" when the story resolves it, "reopen", "remove", "list". Active quests and their pending objectives appear in the game state in the prompt.',
+            description: 'Quest journal: goals, jobs, promises, mysteries. "create" when the player takes one on, "update" its objectives (by number or text), "complete" or "fail" when the story resolves it.',
             inputSchema: {
                 type: 'object',
                 properties: {
                     action: { type: 'string', enum: ['create', 'update', 'complete', 'fail', 'reopen', 'remove', 'list'], description: 'Default "list".' },
-                    quest: { type: 'string', description: 'Existing quest title (or part of it) for update/complete/fail/reopen/remove.' },
-                    title: { type: 'string', description: 'Title (create), or the new title (update).' },
-                    description: { type: 'string', description: 'What the quest is about.' },
-                    objectives: { type: 'array', items: { type: 'string', description: 'Objective.' }, description: 'Objectives when creating.' },
-                    add_objectives: { type: 'array', items: { type: 'string', description: 'Objective.' }, description: 'New objectives.' },
-                    complete_objectives: { type: 'array', items: { type: 'string', description: 'Number (1, 2...) or text.' }, description: 'Objectives the player achieved.' },
-                    uncheck_objectives: { type: 'array', items: { type: 'string', description: 'Number or text.' }, description: 'Objectives to mark as not done again.' },
-                    remove_objectives: { type: 'array', items: { type: 'string', description: 'Number or text.' }, description: 'Objectives that no longer apply.' },
-                    giver: { type: 'string', description: 'Who gave the quest.' },
+                    quest: { type: 'string', description: 'Existing quest title.' },
+                    title: { type: 'string', description: 'Title, or new title.' },
+                    description: { type: 'string', description: 'What it is about.' },
+                    objectives: { type: 'array', items: { type: 'string' }, description: 'Objectives (create).' },
+                    add_objectives: { type: 'array', items: { type: 'string' }, description: 'New ones.' },
+                    complete_objectives: { type: 'array', items: { type: 'string' }, description: 'Achieved: number or text.' },
+                    uncheck_objectives: { type: 'array', items: { type: 'string' }, description: 'Not done after all.' },
+                    remove_objectives: { type: 'array', items: { type: 'string' }, description: 'No longer apply.' },
+                    giver: { type: 'string', description: 'Who gave it.' },
                     reward: { type: 'string', description: 'Promised reward.' },
-                    secret: { type: 'string', description: 'Narrator-only truth (twist, real culprit...). Never reveal it directly.' },
+                    secret: { type: 'string', description: 'Narrator-only truth.' },
                 },
             },
             run: (args, context) => campaign.quest({
@@ -1759,17 +1781,17 @@ export function buildToolDefinitions({ fs, lore, system, map, campaign, bestiary
         {
             name: 'game_time',
             group: TOOL_GROUPS.campaign,
-            description: 'In-game clock and weather of this chat. Advance time when it passes in the story (travel, rest, waiting): advance_minutes/hours/days, or set_time ("HH:MM" or dawn/noon/dusk/night; an earlier hour moves to the next day) and set_day. Change "weather" when it changes. With no arguments, shows the current time. The current day, hour and weather appear in the game state in the prompt.',
+            description: 'In-game clock and weather. Advance it when time passes (travel, rest, waiting). With no arguments, shows it.',
             inputSchema: {
                 type: 'object',
                 properties: {
-                    advance_minutes: { type: 'integer', description: 'Minutes that passed.' },
-                    advance_hours: { type: 'integer', description: 'Hours that passed (e.g. 8 for a night of sleep).' },
-                    advance_days: { type: 'integer', description: 'Days that passed.' },
+                    advance_minutes: { type: 'integer', description: 'Minutes passed.' },
+                    advance_hours: { type: 'integer', description: 'Hours passed.' },
+                    advance_days: { type: 'integer', description: 'Days passed.' },
                     set_time: { type: 'string', description: '"14:30", or dawn, morning, noon, afternoon, dusk, night, midnight.' },
-                    set_day: { type: 'integer', description: 'Day number (starts at 1).' },
-                    weather: { type: 'string', description: 'Weather now, e.g. "chuva fina", "neblina".' },
-                    note: { type: 'string', description: 'Short note shown with the time (season, festival, "lua cheia").' },
+                    set_day: { type: 'integer', description: 'Day number.' },
+                    weather: { type: 'string', description: 'e.g. "chuva fina".' },
+                    note: { type: 'string', description: 'Shown with the time: season, festival, "lua cheia".' },
                 },
             },
             run: (args, context) => campaign.time({
@@ -1787,7 +1809,7 @@ export function buildToolDefinitions({ fs, lore, system, map, campaign, bestiary
         {
             name: 'map_delete',
             group: TOOL_GROUPS.map,
-            description: 'Delete a place (destroyed, never existed). With places inside it, pass recursive: true.',
+            description: 'Delete a place. With places inside, pass recursive: true.',
             inputSchema: {
                 type: 'object',
                 properties: {
@@ -1804,10 +1826,12 @@ export function buildToolDefinitions({ fs, lore, system, map, campaign, bestiary
 
 export class AgentToolBridge {
     /**
-     * @param {{ definitions: ReturnType<typeof buildToolDefinitions>, activity: import('./activity.js').ActivityLog, getSettings: () => Record<string, any> }} options
+     * @param {{ definitions: ReturnType<typeof buildToolDefinitions>, activity: import('./activity.js').ActivityLog, getSettings: () => Record<string, any>, render?: (name: string, args: any, result: any) => any }} options
      */
-    constructor({ definitions, activity, getSettings }) {
+    constructor({ definitions, activity, getSettings, render = null }) {
         this.definitions = definitions;
+        /** Como a resposta vai para a IA (ai-text.js). Sem isso, ela recebe o objeto do serviço. */
+        this.render = render;
         this.activity = activity;
         this.getSettings = getSettings;
         /** @type {Map<string, string>} nome -> id estável */
@@ -1830,6 +1854,12 @@ export class AgentToolBridge {
     /** Ligada nas configurações e útil para o sistema atual (ex.: transformações). */
     isToolEnabled(definition) {
         return this.isGroupEnabled(definition.group) && definition.when?.() !== false;
+    }
+
+    /** Quanto as ferramentas de um grupo ocupam no contexto da IA, em caracteres. */
+    groupSize(group) {
+        return this.definitions.filter(definition => definition.group === group && this.isToolEnabled(definition))
+            .reduce((total, { name, description, inputSchema }) => total + name.length + description.length + JSON.stringify(inputSchema).length, 0);
     }
 
     toolId(name) {
@@ -1913,7 +1943,7 @@ export class AgentToolBridge {
             let summary = null;
             try { summary = definition.summarize?.(input, result) ?? null; } catch { /* resumo é opcional */ }
             this.activity.add({ tool: definition.name, ok: true, summary, runId: callContext.runId });
-            return result;
+            return this.render ? this.render(definition.name, input, result) : result;
         } catch (error) {
             const message = errorMessage(error);
             this.activity.add({ tool: definition.name, ok: false, error: message, runId: callContext.runId });

@@ -10,13 +10,14 @@ import { errorMessage, escapeHtml, LOG_PREFIX } from './util.js';
  *   title: string, intro: string, placeholder: string,
  *   lore?: import('./lorebook.js').LorebookService|null, se vier, mostra a escolha de lorebooks
  *   extraFields?: string, HTML extra do formulário; os campos com data-ai="nome" chegam em buildMessages
+ *   defaultPrompt?: (extra: Record<string, any>) => string, o pedido usado se a pessoa não escrever nada
  *   buildMessages: (input: Record<string, any>) => Promise<object[]>|object[],
  *   check: (plan: any) => any, valida a resposta e devolve o que a prévia e o apply usam
  *   preview: (result: any) => string, HTML
  *   apply: (result: any, chosen: number[]) => Promise<void>,
  * }} options
  */
-export async function openAiDialog({ title, intro, placeholder, lore = null, extraFields = '', buildMessages, check, preview, apply }) {
+export async function openAiDialog({ title, intro, placeholder, lore = null, extraFields = '', defaultPrompt = () => '', buildMessages, check, preview, apply }) {
     const settings = getSettings();
     const books = lore ? await lore.bookNames().catch(() => []) : [];
     const active = lore ? await lore.activeBookNames().catch(() => new Set()) : new Set();
@@ -95,7 +96,9 @@ export async function openAiDialog({ title, intro, placeholder, lore = null, ext
                 // Os campos extras vêm prontos de quem chamou: devolve o que já estava escrito.
                 for (const input of view.body.querySelectorAll('[data-ai]')) {
                     const value = state.extra[input.dataset.ai];
-                    if (value !== undefined && input.type !== 'checkbox') input.value = value;
+                    if (value === undefined) continue;
+                    if (input.type === 'checkbox') input.checked = value;
+                    else input.value = value;
                 }
             };
             if (action === 'back') {
@@ -105,7 +108,8 @@ export async function openAiDialog({ title, intro, placeholder, lore = null, ext
             }
             if (action === 'generate') {
                 read(view.body);
-                if (!state.prompt.trim()) {
+                const request = state.prompt.trim() || defaultPrompt(state.extra);
+                if (!request) {
                     toastr.info('Escreva o que você quer.');
                     return;
                 }
@@ -116,7 +120,7 @@ export async function openAiDialog({ title, intro, placeholder, lore = null, ext
                 try {
                     const chosen = state.books.filter(book => book.checked).map(book => book.name);
                     const context = chosen.length ? await buildLoreContext(chosen) : { text: '' };
-                    const messages = await buildMessages({ ...state.extra, prompt: state.prompt.trim(), lore: context.text });
+                    const messages = await buildMessages({ ...state.extra, prompt: request, lore: context.text });
                     const response = await requestFill(messages, { profileId: state.profileId, maxTokens: state.maxTokens, signal: controller.signal });
                     if (controller.signal.aborted) return;
                     state.result = await check(parseAiJson(response));

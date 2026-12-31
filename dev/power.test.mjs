@@ -74,12 +74,12 @@ describe('sistema de poder', () => {
         await call('sheet_create', { name: 'Vegeta', role: 'enemy', power: 18000 });
         await call('sheet_create', { name: 'Fazendeiro', power_level: '5' });
         let text = await prompt();
-        assert.match(text, /Poder de Luta \(poder real, do mais forte ao mais fraco\): Vegeta 18000 PDL \[Elite\]; Aria 8000 PDL \[Guerreiro\]; Fazendeiro 5 PDL \[Pessoa comum\]/);
+        assert.match(text, /Poder de Luta \(poder real, do mais forte ao mais fraco\): Vegeta: 18000 PDL \[Elite\]; Aria: 8000 PDL \[Guerreiro\]; Fazendeiro: 5 PDL \[Pessoa comum\]/);
 
         const kaioken = await call('sheet_update', { power_form: 'Kaioken', power_multiplier: 'x3' });
         assert.equal(kaioken.power, '24000 PDL [Elite] (Kaioken ×3, base 8000)');
         text = await prompt();
-        assert.match(text, /: Aria 24000 PDL \[Elite\] \(Kaioken ×3, base 8000\); Vegeta/);
+        assert.match(text, /: Aria: 24000 PDL \[Elite\] \(Kaioken ×3, base 8000\); Vegeta/);
         assert.equal((await call('sheet_update', { form: 'base' })).power, '8000 PDL [Guerreiro]');
 
         const list = await call('sheet_list');
@@ -107,7 +107,7 @@ describe('sistema de poder', () => {
         await assert.rejects(call('sheet_update', { sheet: 'Kakashi', power: [{ name: 'Ninjutsu', value: 9 }] }), /"Ninjutsu" must be a number from 0 to 5/);
         await assert.rejects(call('sheet_update', { sheet: 'Kakashi', power: [{ name: 'Rasengan', value: 2 }] }), /Unknown power value "Rasengan"\. Use: Ninjutsu/);
         const text = await prompt();
-        assert.match(text, /Dados ninja \(poder real, do mais forte ao mais fraco, valores de 0 a 5\): Kakashi 34\.5\/40 \[Kage\] \{Ninjutsu 5/);
+        assert.match(text, /Dados ninja \(poder real, do mais forte ao mais fraco, valores de 0 a 5\): Kakashi: 34\.5\/40 \[Kage\] \{Ninjutsu 5/);
         assert.match(text, /Dados ninja ainda não definido: Aria/);
 
         const view = (await system.snapshot()).sheets.find(item => item.name === 'Kakashi');
