@@ -5,6 +5,7 @@ import { openCreatureForm, openGiveItem, roleOptions, threatOptions } from './cr
 import { DICE_PRESETS } from './dice.js';
 import { openFormEditor, openPowerGenerator, readChosenEffect } from './power-dialogs.js';
 import { formatEffect } from './power-number.js';
+import { morph } from './morph.js';
 import { powerTabHtml, readPowerForm, sheetPowerHtml } from './power-panel.js';
 import { findAbout, openSheetAssistant } from './sheet-dialogs.js';
 import { addToBody } from './looks.js';
@@ -90,7 +91,13 @@ export class SystemView {
         this.body = this.container.querySelector('[data-role="sys-body"]');
         this.keeper = new ViewKeeper(this.body);
         this.container.addEventListener('click', event => this.onClick(event));
-        this.container.addEventListener('change', event => { this.changing = this.onChange(event); });
+        /** Campos com algo digitado que ainda não foi gravado. */
+        this.typing = new WeakSet();
+        this.container.addEventListener('input', event => this.typing.add(event.target));
+        this.container.addEventListener('change', event => {
+            this.typing.delete(event.target);
+            this.changing = this.onChange(event);
+        });
         // Sem isto, tocar num destes botões com um campo em edição redesenhava a ficha no meio do toque, e ele se perdia.
         this.container.addEventListener('mousedown', event => {
             if (LIST_ACTIONS.test(event.target.closest('[data-sys-action]')?.dataset.sysAction ?? '')) event.preventDefault();
@@ -156,7 +163,11 @@ export class SystemView {
     /** Troca o conteúdo sem perder a rolagem. `key` é o que está na tela: regras, poder ou uma ficha. */
     paint(key, html) {
         this.keeper.save();
-        this.body.innerHTML = html;
+        const same = this.painted === key && Boolean(this.body.querySelector('.agst-sys-scroll'));
+        // Na mesma tela, muda só o que mudou: o campo em uso continua lá, com o teclado aberto e a rolagem no lugar.
+        if (same) morph(this.body, html, { keepValue: field => field === document.activeElement && this.typing.has(field) });
+        else this.body.innerHTML = html;
+        this.painted = key;
         this.keeper.restore(key, this.body.querySelector('.agst-sys-scroll'));
     }
 
@@ -169,7 +180,8 @@ export class SystemView {
     }
 
     restoreFocus(focus) {
-        if (!focus) return;
+        // O campo sobreviveu, ou a pessoa já foi para outro enquanto isto gravava.
+        if (!focus || this.isTyping()) return;
         const selector = focus.keys
             .map(([key, value]) => `[data-${key.replace(/[A-Z]/g, c => `-${c.toLowerCase()}`)}="${CSS.escape(value)}"]`)
             .join('');

@@ -182,6 +182,7 @@ export function renderSettingsDrawer({ bridge, panel, storageKind }) {
 
     root.querySelector('[data-action="open"]').addEventListener('click', () => panel.open());
 
+    let version = '';
     const renderStatus = () => {
         renderSizes();
         const lines = [];
@@ -196,10 +197,19 @@ export function renderSettingsDrawer({ bridge, panel, storageKind }) {
                 lines.push(`<span class="agst-warn">${escapeHtml(error.name)}: ${escapeHtml(error.message)}</span>`);
             }
         }
+        if (version) lines.push(`<span class="agst-muted">Versão ${escapeHtml(version)}</span>`);
         lines.push(`<span class="agst-muted">Armazenamento: ${storageKind === 'tauritavern' ? 'pasta de dados do TauriTavern' : 'navegador (IndexedDB)'}</span>`);
         statusEl.innerHTML = lines.join('<br>');
         renderDiagnostics().catch(error => console.warn(LOG_PREFIX, 'Falha no diagnóstico', error));
     };
+
+    fetch(new URL('../manifest.json', import.meta.url))
+        .then(response => response.json())
+        .then(manifest => {
+            version = String(manifest.version ?? '');
+            renderStatus();
+        })
+        .catch(error => console.warn(LOG_PREFIX, 'Não consegui ler a versão', error));
 
     const ok = text => `<span class="agst-ok"><i class="fa-solid fa-circle-check"></i> ${text}</span>`;
     const warn = text => `<span class="agst-warn"><i class="fa-solid fa-triangle-exclamation"></i> ${text}</span>`;

@@ -31,7 +31,7 @@ O TauriTavern instala extensões a partir de uma **URL Git pública (https)**. E
 
 3. Recarregue a página, se ele pedir.
 
-Para receber uma versão nova, use o botão de **atualizar** da extensão em Extensões e recarregue a página.
+Para receber uma versão nova, use o botão de **atualizar** da extensão em Extensões e recarregue a página. A versão instalada aparece no alto das configurações, em Extensões → Agent Studio.
 
 ## Configuração (uma vez)
 
@@ -432,6 +432,7 @@ Desde a 0.12.1 as ferramentas do plugin pedem textos curtos no lugar de listas a
 - `node --test "dev/*.test.mjs"` roda os testes da lógica: estúdio, lorebooks, backups, registro das ferramentas, sistemas salvos, fichas, sistema de poder, transformações, formatos dos argumentos, respostas em texto, tags e características, mudanças de ficha com IA, NPCs e bestiário, condições, mapa, campanha, swipes e Skill. Eles usam simulações do SillyTavern e da API do TauriTavern 2.4.0.
 - Ao mudar ferramentas, atualize o `skill/agent-studio/SKILL.md` e a `version` dele. O teste da Skill falha se alguma ferramenta não estiver citada lá.
 - `src/ai-text.js` transforma a resposta de cada ferramenta no texto que a IA lê. Uma ferramenta sem formato próprio usa um genérico; se algo falhar ali, a IA recebe o objeto JSON.
+- `src/morph.js` atualiza a aba Sistema trocando só o que mudou, e `src/view-keeper.js` guarda a rolagem nas que são redesenhadas. No celular, recriar o campo em uso fecha o teclado e faz a tela pular.
 - `dev/harness.html` é uma página de teste da interface fora do app. Para usar, sirva a pasta do projeto (por exemplo `python -m http.server`) e abra `/dev/harness.html`.
 - `docs/` guarda as anotações da pesquisa sobre o TauriTavern e o modo Agent.
 - No console do app, `AgentStudio` expõe os serviços para depuração, por exemplo `AgentStudio.bridge.registeredIds()`, `AgentStudio.system.readSheet()` e `AgentStudio.bestiary.list()`.
