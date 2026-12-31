@@ -10,6 +10,7 @@ import { errorMessage, escapeHtml, LOG_PREFIX } from './util.js';
  *   title: string, intro: string, placeholder: string,
  *   lore?: import('./lorebook.js').LorebookService|null, se vier, mostra a escolha de lorebooks
  *   extraFields?: string, HTML extra do formulário; os campos com data-ai="nome" chegam em buildMessages
+ *   prompt?: string, pedido já escrito no campo
  *   defaultPrompt?: (extra: Record<string, any>) => string, o pedido usado se a pessoa não escrever nada
  *   buildMessages: (input: Record<string, any>) => Promise<object[]>|object[],
  *   check: (plan: any) => any, valida a resposta e devolve o que a prévia e o apply usam
@@ -17,13 +18,13 @@ import { errorMessage, escapeHtml, LOG_PREFIX } from './util.js';
  *   apply: (result: any, chosen: number[]) => Promise<void>,
  * }} options
  */
-export async function openAiDialog({ title, intro, placeholder, lore = null, extraFields = '', defaultPrompt = () => '', buildMessages, check, preview, apply }) {
+export async function openAiDialog({ title, intro, placeholder, lore = null, extraFields = '', prompt = '', defaultPrompt = () => '', buildMessages, check, preview, apply }) {
     const settings = getSettings();
     const books = lore ? await lore.bookNames().catch(() => []) : [];
     const active = lore ? await lore.activeBookNames().catch(() => new Set()) : new Set();
     const state = {
         view: 'form', error: null, result: null, controller: null,
-        prompt: '', extra: {},
+        prompt, extra: {},
         books: books.map(name => ({ name, checked: active.has(name) })),
         profileId: settings.aiProfileId ?? '',
         maxTokens: settings.aiMaxTokens ?? 4096,

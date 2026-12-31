@@ -30,6 +30,7 @@ import { formatPower, parseEffect, parsePowerNumber } from './power-number.js';
 import { applySheetChange, checkSheetPlan } from './sheet-plan.js';
 import { DEFAULT_SYSTEM, KINDS, normalizeName, uniqueDefinitionId } from './system-definition.js';
 import { SystemLibrary } from './system-library.js';
+import { bodyText, changeBody, normalizeBody } from './looks.js';
 import { changeTags, changeTraits, hasMark, normalizeTags, normalizeTraits, splitList, traitsText, traitsView } from './traits.js';
 import { compactName, createSerialQueue, generateId, LOG_PREFIX } from './util.js';
 
@@ -243,6 +244,7 @@ function normalizeSheet(sheet) {
         profile: normalizeProfile(sheet.profile),
         tags: normalizeTags(sheet.tags),
         traits: normalizeTraits(sheet.traits),
+        body: normalizeBody(sheet.body),
         systemId: sheet.systemId ? String(sheet.systemId) : null,
         saved: sheet.saved && typeof sheet.saved === 'object' ? structuredClone(sheet.saved) : {},
         notes: String(sheet.notes ?? ''),
@@ -424,6 +426,7 @@ function npcToolView(view, { full = false } = {}) {
     if (view.profile.type) result.type = view.profile.type;
     if (full) {
         for (const field of ['description', 'appearance', 'personality', 'goal']) if (view.profile[field]) result[field] = view.profile[field];
+        if (view.body.length) result.body = bodyText(view.body);
         if (view.profile.secret && view.kind !== 'player') result.secret_gm_only = view.profile.secret;
     }
     if (view.tags.length) result.tags = view.tags.join(', ');
@@ -1285,6 +1288,7 @@ export class SystemService {
             profile: { ...normalizeProfile(sheet.profile) },
             tags: [...sheet.tags ?? []],
             traits: traitsView(definition.traits, sheet.traits ?? []),
+            body: normalizeBody(sheet.body),
             // Caído: o primeiro recurso (Vida) chegou a 0.
             down: Boolean(resources[0] && resources[0].max > 0 && resources[0].current === 0),
             location: item.location,
@@ -1486,6 +1490,9 @@ export class SystemService {
         if (Object.keys(profile).length) sheet.profile = normalizeProfile({ ...sheet.profile, ...profile });
         if (rest.tags !== undefined && rest.tags !== null) sheet.tags = changeTags(sheet.tags, rest.tags);
         if (rest.traits !== undefined && rest.traits !== null) sheet.traits = changeTraits(sheet.traits, rest.traits, this.definition.traits);
+        // `body` muda só as partes citadas; `bodyList` (a ficha aberta) troca a lista toda.
+        if (rest.body !== undefined && rest.body !== null) sheet.body = changeBody(sheet.body, rest.body);
+        if (Array.isArray(rest.bodyList)) sheet.body = normalizeBody(rest.bodyList);
         const { power, powerShown, powerForm, powerMultiplier } = rest;
         // Sem sistema de poder, o que vier é ignorado: não vale derrubar a ficha inteira por isso.
         if (this.definition.power.enabled) {

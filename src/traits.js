@@ -11,8 +11,9 @@ const MAX_NAME = 60;
 const MAX_VALUE = 200;
 
 const NOTHING = new Set(['', 'none', 'nenhum', 'nenhuma', 'null', 'vazio', 'remove', 'remover', '-']);
-const fold = value => foldText(value).trim();
-const clip = (value, max) => String(value ?? '').normalize('NFC').replace(/\s+/g, ' ').trim().slice(0, max);
+export const fold = value => foldText(value).trim();
+export const isNothing = value => NOTHING.has(fold(value));
+export const clip = (value, max) => String(value ?? '').normalize('NFC').replace(/\s+/g, ' ').trim().slice(0, max);
 
 function unique(list) {
     const seen = new Set();
@@ -26,7 +27,8 @@ function unique(list) {
 
 /** "Elétrico, Vento" ou ["Elétrico", "Vento"] → lista sem repetidos. A vírgula decimal ("1,80 m") não separa. */
 export function splitList(value) {
-    const parts = Array.isArray(value) ? value.flatMap(splitList) : String(value ?? '').split(/[;\n]+|,(?!\d)/);
+    // Vírgula entre dois números é decimal; em "azul,50cm" ela separa.
+    const parts = Array.isArray(value) ? value.flatMap(splitList) : String(value ?? '').replace(/(\d),(?=\d)/g, '$1\u0001').split(/[;,\n]+/).map(part => part.replaceAll('\u0001', ','));
     return unique(parts.map(item => clip(item, MAX_VALUE)));
 }
 

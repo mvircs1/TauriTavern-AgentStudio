@@ -4,6 +4,7 @@ import { openAiDialog } from './ai-dialog.js';
 import { ROLES, THREATS } from './creature.js';
 import { buildCreatureMessages, creaturesFromPlan, creatureSummary } from './generate.js';
 import { powerText } from './power.js';
+import { bodyText, normalizeBody } from './looks.js';
 import { openModal } from './ui.js';
 import { escapeHtml } from './util.js';
 
@@ -40,7 +41,7 @@ export function openCreatureForm({ system, bestiary, destination = 'chat', hasCh
             </div>
             <p class="agst-muted">A ameaça preenche atributos, Vida, defesa e um ataque, equilibrados para o seu sistema. Tudo é editável depois.</p>
             <label class="agst-field">Tags <input type="text" class="text_pole" data-creature="tags" maxlength="400" placeholder="Konoha, Genin… (opcional)"></label>
-            <label class="agst-field">Aparência <textarea class="text_pole" data-creature="appearance" rows="2"></textarea></label>
+            <label class="agst-field">Aparência <textarea class="text_pole" data-creature="body" rows="3" placeholder="Uma parte por linha:&#10;Cabelo, cor azul, 50cm&#10;Olhos, verdes"></textarea></label>
             <label class="agst-field">Personalidade <textarea class="text_pole" data-creature="personality" rows="2"></textarea></label>
             <label class="agst-field">O que quer <input type="text" class="text_pole" data-creature="goal" maxlength="600"></label>
             <label class="agst-field">Segredo <span class="agst-muted">(só o narrador sabe)</span> <textarea class="text_pole" data-creature="secret" rows="2"></textarea></label>
@@ -108,6 +109,7 @@ export function openCreatureGenerator({ system, bestiary, lore, destination = 'c
                     <input type="checkbox" data-ai-pick="${index}" checked>
                     <span><b>${escapeHtml(creature.name)}</b> <span class="agst-muted">${escapeHtml(creatureSummary(creature))}</span>${(creature.tags ?? []).map(tag => `<span class="agst-badge">${escapeHtml(tag)}</span>`).join('')}
                         ${creature.appearance ? `<br>${escapeHtml(creature.appearance)}` : ''}
+                        ${creature.body?.length ? `<br>${escapeHtml(bodyText(normalizeBody(creature.body)))}` : ''}
                         ${creature.personality ? `<br><span class="agst-muted">${escapeHtml(creature.personality)}</span>` : ''}</span>
                 </label>`).join('')}</div>`,
         apply: async ({ creatures }, chosen) => {

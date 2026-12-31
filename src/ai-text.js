@@ -63,6 +63,7 @@ const SHEET_PARTS = {
     head: s => [s.name, `(${[s.kind === 'player' ? 'player' : s.role, s.threat, s.type, s.location === 'lorebook' ? `lorebook ${s.linked_lorebook_entry?.book} #${s.linked_lorebook_entry?.uid}` : null, s.down ? 'DOWN' : null].filter(Boolean).join(', ')})`].join(' '),
     description: s => s.description && `Description: ${s.description}`,
     appearance: s => s.appearance && `Appearance: ${s.appearance}`,
+    body: s => s.body && `Body: ${s.body}`,
     personality: s => s.personality && `Personality: ${s.personality}`,
     goal: s => s.goal && `Goal: ${s.goal}`,
     secret: s => s.secret_gm_only && `Secret (narrator only): ${s.secret_gm_only}`,
@@ -93,7 +94,7 @@ export function sheetText(sheet, parts = ALL_PARTS) {
 const CHANGED_PARTS = {
     threat: ['resources', 'stats', 'attributes', 'skills', 'natural'], attributes: ['attributes', 'stats'], skills: ['skills'], stats: ['stats'],
     resources: ['resources'], power: ['power'], power_shown: ['power'], power_form: ['power'], power_multiplier: ['power'],
-    tags: ['tags'], traits: ['traits'], attitude: ['attitude'],
+    tags: ['tags'], traits: ['traits'], body: ['body'], attitude: ['attitude'],
 };
 
 function updatedText(args, sheet) {

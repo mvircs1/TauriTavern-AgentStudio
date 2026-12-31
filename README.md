@@ -114,7 +114,8 @@ A IA lê as descrições, então descreva cada item do jeito que você quer que 
 
 - **Jogador**: uma ficha por personagem (card), compartilhada entre os chats dele. O nome inicial é o da sua persona.
 - **NPCs e monstros**: ficam no chat em que foram criados. Viajam junto com branches e exportações do chat. Têm uma aba só para eles, explicada abaixo.
-- **Quem é**: descrição, aparência, personalidade e objetivo, também para o jogador. **Trazer da persona** (ou do lorebook, ou do card) copia o texto que você já tem.
+- **Quem é**: descrição, personalidade e objetivo, também para o jogador. **Trazer da persona** (ou do lorebook, ou do card) copia o texto que você já tem.
+- **Aparência**: toque no ➕ e escreva `Cabelo, cor azul, 50cm`. A primeira palavra vira a parte e o resto são os detalhes. Vale qualquer parte, há sugestões para tocar (Olhos, Altura, Roupa…), e nome e detalhes continuam editáveis. **Montar as partes a partir do texto** usa a IA para separar uma descrição que você já tem. A IA vê a aparência de quem está em cena, e também pode mudá-la quando a história mudar (um corte de cabelo, uma cicatriz).
 - **Tags**: marcas rápidas logo abaixo do nome, como `Konoha` ou `Genin`. Digite e tecle Enter; várias de uma vez, separadas por vírgula.
 - **Características**: nome e valores, como `Afinidades: Elétrico, Vento`. As que você criou nas Regras aparecem em toda ficha, e o ➕ cria uma só daquela.
 - **Mexer com IA**: descreva o que quer ("deixe com cara de ninja médico de Konoha, fraco de perto") e a IA propõe as mudanças. Você vê o antes e o depois de cada uma, desmarca o que não quer e aplica. Serve para mudar só o que pediu, completar o que está vazio ou refazer a ficha toda. Pode ler a sua persona, lorebooks e as últimas mensagens do chat. **Desfazer IA** volta a ficha ao que era.
@@ -198,7 +199,7 @@ A aba **NPCs** tem duas partes.
 **Criar um NPC** pede só o nome. O resto ajuda:
 
 - **Ameaça** (fraco, comum, forte, elite, chefe) preenche atributos, Vida, defesa e um ataque equilibrados para o seu sistema: "forte" vira atributo 14 no estilo D&D e 2 dados no estilo Ordem. Trocar a ameaça depois refaz esses números.
-- **Quem é**: tipo, aparência, personalidade, o que quer e um **segredo** que só o narrador sabe. A IA lê isso para interpretar.
+- **Quem é**: tipo, aparência (uma parte por linha), personalidade, o que quer e um **segredo** que só o narrador sabe. A IA lê isso para interpretar.
 - **Ataques naturais** (garras, presas) ficam separados do equipamento e não são saqueados.
 
 **Criar com IA**: descreva ("3 moradores suspeitos de uma vila de pescadores"), escolha lorebooks de contexto e o modelo, e marque na prévia quem você quer criar, no chat ou no bestiário. A IA usa só os nomes das suas regras.
@@ -352,7 +353,7 @@ O mapa começa vazio e **não há local inicial**: a IA cria os lugares quando a
 | `sheet_read` | Lê uma ficha completa, com modificadores, totais e habilidades |
 | `sheet_create` | Cria a ficha de um NPC ou monstro (papel, ameaça, personalidade, segredo, habilidades, itens), ou um grupo de iguais, e pode vincular a um lorebook |
 | `bestiary` | Lista, lê, traz para o chat, guarda ou remove criaturas do bestiário |
-| `sheet_update` | Muda descrição, tags, características, valores, poder (real e aparente), papel, ameaça, personalidade, bônus de estatística, notas e nome, ou vincula e desvincula a ficha de um lorebook |
+| `sheet_update` | Muda descrição, aparência, tags, características, valores, poder (real e aparente), papel, ameaça, personalidade, bônus de estatística, notas e nome, ou vincula e desvincula a ficha de um lorebook |
 | `transform` | Põe um personagem numa transformação, tira dela ou libera uma, com custo, duração e bônus. Só fica ligada se o seu sistema usa transformações |
 | `sheet_resource` | Dano, cura ou gasto de Vida, Mana etc. |
 | `sheet_ability` | Cria, edita ou remove uma habilidade de uma ficha |
@@ -389,7 +390,7 @@ Desde a 0.14.0:
 - a Skill foi dividida, e a IA lê só a parte do assunto;
 - no estado do jogo, quem tem o mesmo poder é agrupado (`Goblin 1, Goblin 2: 5 PDL`) e caídos ocupam uma palavra.
 
-**Tags e características** do jogador, dos aliados e de quem está no combate entram no estado do jogo. Há também a opção (desligada) **Tags e características ativam entradas de lorebook**: quem tem a tag `Konoha` ativa as entradas com essa palavra-chave, mesmo que ninguém fale dela.
+**Tags e características** do jogador, dos aliados e de quem está no combate entram no estado do jogo, e a aparência em partes também (Extensões → Agent Studio desliga cada um). Há também a opção (desligada) **Tags e características ativam entradas de lorebook**: quem tem a tag `Konoha` ativa as entradas com essa palavra-chave, mesmo que ninguém fale dela.
 
 ## Onde ficam os dados
 

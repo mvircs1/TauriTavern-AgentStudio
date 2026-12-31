@@ -2147,3 +2147,39 @@ button.agst-template:hover {
 .agst-ai-before {
     text-decoration: line-through;
 }
+
+/* Aparência em partes: o + fica na linha do título, mesmo com a seção fechada. */
+.agst-looks {
+    position: relative;
+}
+
+.agst-looks > .agst-icon-button {
+    position: absolute;
+    top: -6px;
+    right: 0;
+}
+
+.agst-looks summary {
+    padding-right: 40px;
+}
+
+.agst-look {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 6px;
+}
+
+.agst-look .text_pole {
+    flex: 1;
+    min-width: 0;
+}
+
+.agst-look .agst-look-name.text_pole {
+    flex: 0 1 130px;
+    font-weight: 600;
+}
+
+.agst-look + .agst-form-chips {
+    margin: 6px 0;
+}

@@ -8,7 +8,7 @@
 { "name": "Capitão Voss", "role": "enemy", "threat": "strong", "type": "mercenário",
   "description": "Ex-soldado que vende a espada a quem paga.", "personality": "Frio; respeita coragem.",
   "goal": "Receber e ir embora.", "secret": "Foi contratado pelo próprio prefeito.",
-  "tags": "Porto Cinza, Mercenários", "attitude": "hostil", "money": 40 }
+  "body": "Cabelo: grisalho, raspado; Marcas: cicatriz no queixo", "tags": "Porto Cinza, Mercenários", "attitude": "hostil", "money": 40 }
 ```
 
 - `role`: `npc` (neutro), `ally` (aparece no estado do jogo e descansa com o grupo), `enemy`, `monster`, `boss`.
@@ -20,6 +20,14 @@
 ## Interpretar
 
 Fale e aja como a descrição, a personalidade e o objetivo mandam. `Secret` é só seu: dê pistas, nunca conte direto. Mude `role` e `attitude` com `sheet_update` quando a relação mudar (hostil, desconfiado, neutro, amigável, aliado). Passar `threat` no `sheet_update` **refaz os números**.
+
+## Aparência
+
+Em partes, com `body`: `"Cabelo: azul, 50 cm; Olhos: verdes; Roupa: capa de viagem gasta"`. Vale qualquer parte. Só as citadas mudam: `"Cabelo: curto, chamuscado"` troca os detalhes, `"Cabelo: +preso"` acrescenta e `"Barba: none"` tira.
+
+- **Descreva as pessoas como a ficha diz.** A linha `Aparência` do `[Estado do jogo]` traz quem está em cena. Mostre os detalhes aos poucos, na ação, sem recitar a lista.
+- **Atualize quando a história mudar o corpo ou a roupa**: corte de cabelo, cicatriz, braço perdido, disfarce.
+- Ao criar alguém que vai reaparecer, dê 2 a 5 partes marcantes.
 
 ## Tags e características
 

@@ -5,6 +5,7 @@ import { openCreatureForm, openCreatureGenerator } from './creature-dialogs.js';
 import { ROLES } from './creature.js';
 import { powerLabel } from './power.js';
 import { tagBadges } from './sheet-marks.js';
+import { bodyText } from './looks.js';
 import { traitsText } from './traits.js';
 import { askText, confirmDialog, shareText } from './ui.js';
 import { errorMessage, escapeHtml, foldText, LOG_PREFIX } from './util.js';
@@ -143,7 +144,7 @@ export class NpcView {
         const wanted = foldText(this.filter).trim();
         const shown = all
             .filter(npc => !this.role || npc.role === this.role)
-            .filter(npc => !wanted || foldText(`${npc.name} ${npc.profile.type} ${npc.tags.join(' ')} ${traitsText(npc.traits)}`).includes(wanted));
+            .filter(npc => !wanted || foldText(`${npc.name} ${npc.profile.type} ${npc.tags.join(' ')} ${traitsText(npc.traits)} ${bodyText(npc.body)}`).includes(wanted));
         if (!shown.length) {
             const empty = all.length ? 'Nada com esse filtro.'
                 : chat ? (this.data.hasChat ? 'Nenhum NPC neste chat ainda. Crie um, traga do bestiário ou deixe a IA criar durante a história.' : 'Abra um chat para ver os NPCs dele.')
@@ -227,7 +228,7 @@ export class NpcView {
             <article class="agst-npc">
                 ${this.headHtml(npc)}
                 ${npc.tags.length ? `<div class="agst-npc-badges">${tagBadges(npc)}</div>` : ''}
-                ${npc.profile.appearance || npc.profile.description ? `<div class="agst-npc-text">${escapeHtml(npc.profile.appearance || npc.profile.description)}</div>` : ''}
+                ${npc.body.length || npc.profile.appearance || npc.profile.description ? `<div class="agst-npc-text">${escapeHtml(npc.profile.appearance || bodyText(npc.body) || npc.profile.description)}</div>` : ''}
                 ${life ? `<div class="agst-muted">${escapeHtml(life.name)} ${life.max}</div>` : ''}
                 ${this.kitHtml(npc)}
                 <div class="agst-card-actions">

@@ -101,7 +101,7 @@
             const system = messages[0]?.content ?? "";
             if (system.startsWith("You edit the sheet")) return JSON.stringify({
                 type: "ninja médica", description: "Aprendiz de Tsunade. Salva quem consegue e não perdoa quem abandona os feridos.",
-                tags: ["Konoha", "Chunin"], traits: [{ name: "Afinidades", values: ["Água", "Yang"] }, { name: "Clã", values: ["Haruno"] }],
+                body: [{ name: "Cabelo", details: ["rosa", "curto"] }, { name: "Olhos", details: ["verdes"] }], tags: ["Konoha", "Chunin"], traits: [{ name: "Afinidades", values: ["Água", "Yang"] }, { name: "Clã", values: ["Haruno"] }],
                 attributes: [{ name: "Inteligência", score: 16 }, { name: "Sorte", score: 12 }], skills: [{ name: "Medicina", training: "Veterano" }, { name: "Investigação", training: "Treinado" }],
                 resources: [{ name: "Mana", max: 25 }],
                 abilities: [{ name: "Palma Mística", description: "Fecha feridas com chakra.", cost: 3, cost_resource: "Mana", effect: "2d6+2", effect_mode: "heal" }],

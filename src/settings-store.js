@@ -14,6 +14,7 @@ export const DEFAULT_SETTINGS = Object.freeze({
     statePrompt: true,
     stateQuests: true,
     stateMarks: true,
+    stateLooks: true,
     // Tags e características de quem está em cena ativam entradas de lorebook com essas chaves.
     marksLore: false,
     rollToChat: true,

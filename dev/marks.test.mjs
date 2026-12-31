@@ -32,7 +32,8 @@ const { resultForModel, toText } = await import('../src/ai-text.js');
 const { buildCreatureMessages, buildSystemMessages, checkSystemPlan, creaturesFromPlan, planOfDefinition } = await import('../src/generate.js');
 const { buildSheetMessages } = await import('../src/sheet-plan.js');
 const { changeTags, changeTraits, splitList, traitsText, traitsView } = await import('../src/traits.js');
-const { tagBadges, tagsHtml, traitsHtml } = await import('../src/sheet-marks.js');
+const { looksHtml, tagBadges, tagsHtml, traitsHtml } = await import('../src/sheet-marks.js');
+const { addToBody, bodyText, changeBody, readBody } = await import('../src/looks.js');
 
 async function setup({ text = false, settings: extra = {} } = {}) {
     const storage = createStorage();
@@ -145,6 +146,70 @@ describe('tags e características', () => {
         await system.createSheet(creatures[0]);
         const kiba = (await system.snapshot()).sheets.find(sheet => sheet.name === 'Kiba');
         assert.deepEqual([kiba.tags, traitsText(kiba.traits)], [['Konoha'], 'Vila: Konoha']);
+    });
+});
+
+describe('aparência em partes', () => {
+    beforeEach(installGlobals);
+
+    test('lê do jeito que a pessoa escreve', () => {
+        const read = text => bodyText(addToBody([], text));
+        for (const [text, expected] of [
+            ['Cabelo, Cor Azul, 50cm', 'Cabelo: Cor Azul, 50cm'], ['Cabelo,azul,50cm', 'Cabelo: azul, 50cm'], ['Cabelo: azul, 50 cm', 'Cabelo: azul, 50 cm'], ['Cabelo azul, 50cm', 'Cabelo: azul, 50cm'],
+            ['Olhos verdes', 'Olhos: verdes'], ['Mão direita, queimada', 'Mão direita: queimada'], ['Sardas', 'Sardas'], ['Altura, 1,80 m', 'Altura: 1,80 m'], ['Altura,1,80 m', 'Altura: 1,80 m'], ['Altura: 1,80 m, Peso: 70 kg', 'Altura: 1,80 m; Peso: 70 kg'],
+            ['Cabelo, azul\nOlhos, verdes, puxados', 'Cabelo: azul; Olhos: verdes, puxados'], ['  ', ''], [',,', ''],
+        ]) assert.equal(read(text), expected, text);
+        assert.equal(bodyText(addToBody(addToBody([], 'Cabelo, azul, 50cm'), 'cabelo, preso, azul')), 'Cabelo: azul, 50cm, preso', 'repetir a parte acrescenta');
+        for (const input of [{ Cabelo: 'azul' }, [{ name: 'Cabelo', details: ['azul'] }], [{ part: 'Cabelo', value: 'azul' }], ['Cabelo: azul'], '{"Cabelo": ["azul"]}']) {
+            assert.equal(bodyText(changeBody([], input)), 'Cabelo: azul', JSON.stringify(input));
+        }
+        assert.deepEqual(readBody(null), []);
+    });
+
+    test('a IA muda só o que cita, vê quem está em cena e o desfazer funciona', async () => {
+        const { system, call, state, player, settings, rollback } = await setup();
+        await system.updateSheet('player', { bodyList: [{ name: 'Cabelo', details: 'azul, 50cm' }, { name: 'Barba', details: 'rala' }, { name: 'Olhos', details: 'verdes' }] });
+        await call('sheet_update', { body: 'Cabelo: curto, chamuscado; Barba: none; Olhos: +roxos à noite; Sardas' }, 'run-5');
+        assert.equal(bodyText((await player()).body), 'Cabelo: curto, chamuscado; Olhos: verdes, roxos à noite; Sardas');
+        assert.equal((await call('sheet_read')).body, 'Cabelo: curto, chamuscado; Olhos: verdes, roxos à noite; Sardas');
+        await rollback.undo(['run-5'], 'teste');
+        assert.equal(bodyText((await player()).body), 'Cabelo: azul, 50cm; Barba: rala; Olhos: verdes');
+
+        await call('sheet_create', { name: 'Gaara', role: 'ally', corpo: 'Cabelo: ruivo; Marcas: 愛 na testa' });
+        await call('sheet_create', { name: 'Zabuza', role: 'enemy', body: { Rosto: 'enfaixado' } });
+        assert.match(await state.build(), /^Aparência: Aria \(Cabelo: azul, 50cm; Barba: rala; Olhos: verdes\); Gaara \(Cabelo: ruivo; Marcas: 愛 na testa\)$/m);
+        assert.doesNotMatch(await state.build(), /enfaixado/, 'quem não está em cena não ocupa o prompt');
+        await call('combat', { action: 'start', participants: ['Aria', 'Zabuza'] });
+        assert.match(await state.build(), /Zabuza \(Rosto: enfaixado\)/);
+        settings.stateLooks = false;
+        assert.doesNotMatch(await state.build(), /Aparência/);
+        await assert.rejects(call('sheet_update', { body: Array.from({ length: 41 }, (_, index) => `P${index}: x`).join('; ') }), /At most 40/);
+    });
+
+    test('ficha antiga abre sem partes; o texto vai para a IA; o HTML escapa tudo', async () => {
+        const { call, system, player } = await setup({ text: true });
+        const old = await player();
+        assert.deepEqual(old.body, []);
+        assert.match(looksHtml(old), /cabelo, olhos, altura, roupa…/);
+        assert.doesNotMatch(looksHtml(old), /look-split/, 'sem texto não há o que separar');
+        await call('sheet_update', { appearance: 'Alta e séria.' });
+        assert.match(looksHtml(await player()), /look-split/);
+        assert.equal(await call('sheet_update', { body: 'Cabelo: azul' }), 'Updated Aria: body.\nBody: Cabelo: azul');
+        assert.match(await call('sheet_read'), /Appearance: Alta e séria\.\nBody: Cabelo: azul\n/);
+        await system.updateSheet('player', { bodyList: [{ name: '<img src=x>', details: '"><u>oi</u>' }] });
+        assert.doesNotMatch(looksHtml(await player(), { open: true, draft: '"><s>', known: ['<i>', 'Cauda'] }), /<img|<u>|<s>|<i>|undefined/);
+        assert.match(looksHtml(await player(), { known: ['Cauda', 'cabelo'] }), /data-name="Cauda"/);
+    });
+
+    test('mexer com IA e criar NPCs com IA cuidam das partes', async () => {
+        const { system } = await setup();
+        await system.updateSheet('player', { body: 'Cabelo: azul; Barba: rala' });
+        const { changes } = await system.previewSheetPlan('player', { body: [{ name: 'Cabelo', details: ['rosa', '30 cm'] }, { name: 'Olhos', details: ['verdes'] }, { name: 'Barba', action: 'remove' }] });
+        assert.deepEqual(changes.map(change => change.rows.map(row => [row.title, row.before, row.after, row.removed || row.added])).flat(), [['Cabelo', 'azul', 'rosa, 30 cm', false], ['Olhos', '', 'verdes', true], ['Barba', 'rala', '', true]]);
+        assert.equal((await system.previewSheetPlan('player', { body: { Cabelo: 'preto', Olhos: 'cinza' } })).changes.length, 2);
+        const { creatures } = creaturesFromPlan({ creatures: [{ name: 'Ino', body: [{ name: 'Cabelo', details: ['loiro', 'longo'] }] }] }, await system.getDefinition());
+        await system.createSheet(creatures[0]);
+        assert.equal(bodyText((await system.snapshot()).sheets.find(sheet => sheet.name === 'Ino').body), 'Cabelo: loiro, longo');
     });
 });
 

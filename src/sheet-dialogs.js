@@ -45,15 +45,16 @@ function rowHtml(row) {
 }
 
 /**
- * @param {{ system: any, lore: any, sheet: any, onDone: (result: { before: any, count: number }) => any }} deps
+ * @param {{ system: any, lore: any, sheet: any, prompt?: string, onDone: (result: { before: any, count: number }) => any }} deps
  */
-export function openSheetAssistant({ system, lore, sheet, onDone }) {
+export function openSheetAssistant({ system, lore, sheet, prompt = '', onDone }) {
     const hasAbout = sheet.location === 'player' || Boolean(sheet.link);
     return openAiDialog({
         title: `Mexer em ${sheet.name} com IA`,
         intro: 'Diga o que você quer mudar na ficha. A IA segue as regras do seu sistema, e você escolhe o que aceitar antes de salvar.',
         placeholder: 'ex.: deixe com cara de ninja médico de Konoha: ótimo controle de chakra, fraco de perto, afinidade com água e duas técnicas de cura',
         // Completar a ficha não precisa de explicação.
+        prompt,
         defaultPrompt: ({ mode }) => (mode === 'fill' ? 'Complete a ficha.' : ''),
         lore,
         extraFields: `

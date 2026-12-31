@@ -8,6 +8,7 @@ import { formatPower } from './power-number.js';
 import { powerInfo, saveOwnForm } from './power.js';
 import { normalizeName } from './system-definition.js';
 import { findByName, formatModifier, normalizeCondition } from './system.js';
+import { readBody } from './looks.js';
 import { splitList } from './traits.js';
 
 export const PLAN_MODES = Object.freeze({
@@ -19,6 +20,7 @@ export const PLAN_MODES = Object.freeze({
 const FORMAT = `Reply with ONLY one JSON object, no commentary. Include ONLY the keys that change:
 {
   "name": "...", "type": "short type: ninja, ferreiro", "description": "who they are", "appearance": "...", "personality": "...", "goal": "...", "notes": "...",
+  "body": [{ "name": "Cabelo", "details": ["the full list of details after the change: azul, 50 cm"] }],
   "tags": ["the full list of tags after the change"],
   "traits": [{ "name": "Afinidades", "values": ["the full list of values after the change"] }],
   "attributes": [{ "name": "attribute name", "score": 0 }],
@@ -32,7 +34,7 @@ const FORMAT = `Reply with ONLY one JSON object, no commentary. Include ONLY the
   "conditions": [{ "action": "add | remove", "name": "...", "target": "checks, or a skill, attribute or stat name", "value": -2, "rounds": 3 }],
   "transformations": [{ "name": "...", "total": "x2, +500 or +30%", "description": "..." }]
 }
-Use ONLY the attribute, skill, resource, stat, training and slot names of the rules. "traits" can have any name; "tags" are single words or short names. A stat bonus is added to its formula: leave stats out unless asked. To change an ability or item that exists, use "update" with its exact name and only the fields that change. Never invent levels or XP.`;
+Use ONLY the attribute, skill, resource, stat, training and slot names of the rules. "body" is the character's look, one entry per part (Cabelo, Olhos, Altura, Pele, Roupa, Marcas, or any other): prefer it over "appearance", which is only the overall impression; add "action": "remove" to take a part out. "traits" can have any name; "tags" are single words or short names. A stat bonus is added to its formula: leave stats out unless asked. To change an ability or item that exists, use "update" with its exact name and only the fields that change. Never invent levels or XP.`;
 
 /** Regras em uso, no tamanho que um modelo precisa para dar valores que combinam. */
 function rulesForAi(definition) {
@@ -94,6 +96,9 @@ function splitPlan(plan, definition, sheet) {
     for (const [key, title] of Object.entries(TEXTS)) {
         const text = typeof plan[key] === 'string' ? plan[key].trim() : '';
         if (text && !(key === 'secret' && sheet.kind === 'player') && !(key === 'attitude' && sheet.kind === 'player')) changes.push({ title, data: { [key]: text } });
+    }
+    for (const entry of Array.isArray(plan.body) || !plan.body ? plan.body ?? [] : readBody(plan.body)) {
+        for (const part of readBody([entry])) changes.push({ title: String(part.name), data: { body: [{ name: part.name, details: isRemove(entry) ? 'none' : splitList(part.details) }] } });
     }
     if (plan.tags !== undefined && plan.tags !== null) changes.push({ title: 'Tags', data: { tags: splitList(plan.tags) } });
     for (const trait of toList(plan.traits, 'values')) {
@@ -200,6 +205,7 @@ function snapshotOf(view) {
     for (const key of ['type', 'description', 'appearance', 'personality', 'goal', 'secret']) row(key, TEXTS[key], view.profile[key]);
     row('attitude', TEXTS.attitude, view.attitude);
     row('notes', TEXTS.notes, view.notes);
+    for (const part of view.body) row(`body:${normalizeName(part.name)}`, part.name, part.details.join(', '));
     row('tags', 'Tags', view.tags.join(', '));
     for (const trait of view.traits) row(`trait:${normalizeName(trait.name)}`, trait.name, trait.values.join(', '));
     for (const item of view.attributes) row(`attribute:${item.id}`, item.name, item.score);

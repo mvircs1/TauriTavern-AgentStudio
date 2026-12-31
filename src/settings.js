@@ -90,6 +90,10 @@ export function renderSettingsDrawer({ bridge, panel, storageKind }) {
                     <input type="checkbox" data-setting="stateMarks">
                     <span>Incluir as tags e características de quem está em cena</span>
                 </label>
+                <label class="checkbox_label" title="As partes da Aparência (Cabelo: azul, 50cm) do jogador, dos aliados e de quem está no combate. A IA deixa de esquecer ou trocar esses detalhes. Só ocupa espaço para quem tem partes preenchidas.">
+                    <input type="checkbox" data-setting="stateLooks">
+                    <span>Incluir a aparência de quem está em cena</span>
+                </label>
                 <label class="checkbox_label" title="Quem tem a tag Konoha ativa as entradas de lorebook com a palavra-chave Konoha, mesmo que ninguém fale dela. Vale para o jogador, os aliados e quem está no combate. Pode gastar mais contexto.">
                     <input type="checkbox" data-setting="marksLore">
                     <span>Tags e características ativam entradas de lorebook</span>

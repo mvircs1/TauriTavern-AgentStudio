@@ -176,9 +176,10 @@ const ROLE_PARAM = { type: 'string', enum: ['npc', 'ally', 'enemy', 'monster', '
 /** Listas completas que as ferramentas de ficha continuam aceitando no lugar do texto curto. */
 const SHEET_ACCEPTS = {
     power: POWER_VALUES,
-    // Texto, lista ou objeto: quem lê é traits.js.
+    // Texto, lista ou objeto: quem lê é traits.js (ou looks.js).
     tags: {},
     traits: {},
+    body: {},
     attributes: ATTRIBUTE_VALUES,
     skills: SKILL_VALUES,
     resources: RESOURCE_VALUES,
@@ -189,13 +190,14 @@ const THREAT_PARAM = { type: 'string', enum: ['weak', 'common', 'strong', 'elite
 const PROFILE_PROPERTIES = {
     description: { type: 'string', description: 'Who they are, in free text.' },
     type: { type: 'string', description: 'Short type: "ferreiro", "lobo".' },
-    appearance: { type: 'string', description: 'What others see.' },
+    appearance: { type: 'string', description: 'Overall look.' },
     personality: { type: 'string', description: 'How they act and speak.' },
     goal: { type: 'string', description: 'What they want.' },
     secret: { type: 'string', description: 'Narrator-only truth; never reveal it directly.' },
 };
-/** Tags e características: marcas curtas que qualquer ficha pode ter. */
+/** Aparência em partes, tags e características: marcas curtas que qualquer ficha pode ter. */
 const MARK_PROPERTIES = {
+    body: { type: 'string', description: 'Looks by part, e.g. "Cabelo: azul, 50 cm; Olhos: verdes". The others stay; "Barba: none" removes.' },
     tags: { type: 'string', description: 'Short labels, e.g. "Konoha, Genin". A plain list replaces them; "+Jonin, -Genin" adds and removes.' },
     traits: { type: 'string', description: 'Named characteristics, e.g. "Afinidades: Elétrico, Vento; Clã: Uchiha". The others stay. "Afinidades: +Fogo" adds a value; "Clã: none" removes it.' },
 };
@@ -280,6 +282,7 @@ function sheetChanges(args, context) {
         ...profileInput(args),
         tags: args.tags,
         traits: args.traits,
+        body: args.body,
         attitude: args.attitude,
         attributes: args.attributes,
         skills: args.skills,
@@ -428,6 +431,7 @@ const ARG_ALIASES = {
         type: ['species', 'race', 'creature_type', 'occupation', 'tipo'],
         description: ['descricao', 'bio', 'biography', 'background', 'about', 'historia'],
         appearance: ['looks', 'aparencia'],
+        body: ['body_parts', 'appearance_parts', 'physical', 'corpo'],
         personality: ['personalidade'],
         tags: ['labels', 'etiquetas', 'marcas'],
         traits: ['characteristics', 'caracteristicas', 'features', 'tracos'],
@@ -449,6 +453,7 @@ const ARG_ALIASES = {
         type: ['species', 'race', 'creature_type', 'occupation', 'tipo'],
         description: ['descricao', 'bio', 'biography', 'background', 'about', 'historia'],
         appearance: ['looks', 'aparencia'],
+        body: ['body_parts', 'appearance_parts', 'physical', 'corpo'],
         personality: ['personalidade'],
         tags: ['labels', 'etiquetas', 'marcas', 'tag'],
         traits: ['characteristics', 'caracteristicas', 'features', 'tracos', 'trait'],
@@ -1200,6 +1205,7 @@ export function buildToolDefinitions({ fs, lore, system, map, campaign, bestiary
                 ...profileInput(args),
                 tags: args.tags,
                 traits: args.traits,
+                body: args.body,
                 attitude: args.attitude,
                 money: args.money,
                 items: Array.isArray(args.items) ? args.items.map(itemInput) : undefined,

@@ -1,7 +1,7 @@
 ---
 name: agent-studio
 description: Guia das ferramentas do Agent Studio. Cobre o estúdio de arquivos persistente (studio_*), os lorebooks/World Info (lorebook_*) e o sistema de RPG com fichas de jogador, NPCs e monstros, tags e características, bestiário, nível de poder e transformações, Vida/Mana, Defesa, perícias, habilidades, itens, testes de dados, dinheiro, descanso, condições (system_*, sheet_*, bestiary, ability_use, item_use, roll_dice), combate, missões e tempo (combat, quest, game_time), e o mapa do mundo com a posição do jogador (map_*). Leia no começo de qualquer run em que o usuário fale de lore, notas, organizar informações, lorebook, ficha, atributos, perícias, habilidades, magias, itens, dano, cura, combate, NPC, monstro, condição, dinheiro, descanso, missão, tempo, teste de dado, lugares, viagem ou mapa.
-version: 0.14.0
+version: 0.15.0
 author: mvircs1
 tags: [agent-studio, rpg, lorebook, world-info, map]
 ---
@@ -47,7 +47,7 @@ Uma chamada com JSON inválido derruba a run inteira. Para evitar:
 | Condições (envenenado, atordoado, abençoado) | `sheet_condition` |
 | Dinheiro; descanso | `sheet_money`, `sheet_rest` |
 | Criar NPC, monstro ou grupo | `sheet_create` (com `threat` e `count`) |
-| Mudar ficha: descrição, tags, características, atributos, papel, poder | `sheet_update` |
+| Mudar ficha: descrição, aparência, tags, características, atributos, papel, poder | `sheet_update` |
 | Dar, editar ou tirar habilidade; item | `sheet_ability`, `sheet_item` |
 | Presentear, vender, saquear | `sheet_item` com `"action": "transfer"` |
 | Transformar, voltar ao normal, liberar forma | `transform` (só existe se o usuário usa transformações) |

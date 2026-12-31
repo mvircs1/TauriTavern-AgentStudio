@@ -3,6 +3,7 @@
 
 import { formatClock } from './campaign.js';
 import { powerText } from './power.js';
+import { bodyText } from './looks.js';
 import { traitsText } from './traits.js';
 import { LOG_PREFIX } from './util.js';
 
@@ -22,6 +23,8 @@ const MAX_DETAILED_POWERS = 6;
 const MAX_FORMS_IN_PROMPT = 12;
 const MAX_MARKED_SHEETS = 8;
 const MAX_MARKS_CHARS = 280;
+const MAX_BODY_CHARS = 400;
+const cut = (text, max) => (text.length > max ? `${text.slice(0, max)}…` : text);
 
 /** Junta quem tem o mesmo texto: "Goblin 1, Goblin 2: 5 PDL". */
 function groupByText(entries) {
@@ -92,6 +95,7 @@ export class StatePrompt {
         if (snapshot) {
             lines.push(...this.powerLines(present, snapshot));
             if (settings.stateMarks !== false) lines.push(...this.markLines(present, snapshot));
+            if (settings.stateLooks !== false) lines.push(...this.lookLines(present, snapshot));
         }
 
         if (settings.stateQuests !== false) {
@@ -137,9 +141,15 @@ export class StatePrompt {
     markLines(present, snapshot) {
         const entries = this.marked(present, snapshot).map(sheet => {
             const text = [sheet.tags.join(', '), traitsText(sheet.traits)].filter(Boolean).join('; ');
-            return [sheet.name, text.length > MAX_MARKS_CHARS ? `${text.slice(0, MAX_MARKS_CHARS)}…` : text];
+            return [sheet.name, cut(text, MAX_MARKS_CHARS)];
         }).filter(([, text]) => text);
         return entries.length ? [`Características: ${groupByText(entries).join(' | ')}`] : [];
+    }
+
+    /** A aparência em partes, para a IA não trocar a cor do cabelo de ninguém: "Aria (Cabelo: azul, 50cm; Olhos: verdes)". */
+    lookLines(present, snapshot) {
+        const people = this.marked(present, snapshot).filter(sheet => sheet.body.length && !(sheet.down && sheet.kind !== 'player'));
+        return people.length ? [`Aparência: ${people.map(sheet => `${sheet.name} (${cut(bodyText(sheet.body), MAX_BODY_CHARS)})`).join('; ')}`] : [];
     }
 
     /** As mesmas palavras, soltas, para as entradas de lorebook que as têm como chave. */

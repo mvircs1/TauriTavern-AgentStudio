@@ -7,6 +7,7 @@ import { normalizeForms } from './power-forms.js';
 import { parseEffect } from './power-number.js';
 import { definitionFromPlan } from './system-definition.js';
 import { findByName, ITEM_KINDS } from './system.js';
+import { readBody } from './looks.js';
 import { splitList } from './traits.js';
 
 export const LANGUAGE = 'Write every name and text in the language of the user\'s request (Portuguese if unsure).';
@@ -168,7 +169,8 @@ const CREATURE_FORMAT = `Reply with ONLY one JSON object, no commentary, in this
       "role": "npc | ally | enemy | monster | boss",
       "threat": "weak | common | strong | elite | boss",
       "type": "short type: ferreiro, goblin batedor, lobo",
-      "appearance": "what others see, 1-2 sentences",
+      "appearance": "overall look, 1 sentence",
+      "body": [{ "name": "Cabelo, Olhos, Altura, Roupa...", "details": ["azul", "50 cm"] }],
       "personality": "how they act and speak, 1-2 sentences",
       "goal": "what they want",
       "secret": "hidden truth only the narrator knows (or empty)",
@@ -279,6 +281,8 @@ export function creaturesFromPlan(plan, definition) {
         if (item.tags) input.tags = splitList(item.tags);
         const traits = toList(item.traits, 'values').filter(entry => entry.name);
         if (traits.length) input.traits = traits.map(entry => ({ name: entry.name, values: splitList(entry.values ?? entry.value) }));
+        const body = readBody(item.body);
+        if (body.length) input.body = body;
         if (isNumber(item.money) && Number(item.money) > 0) input.money = Math.trunc(Number(item.money));
 
         input.attributes = toList(item.attributes, 'score')

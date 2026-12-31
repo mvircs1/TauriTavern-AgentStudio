@@ -1,5 +1,6 @@
 // Tags e características na ficha: o HTML (os cliques são tratados em system-panel.js).
 
+import { bodyText, COMMON_PARTS, MAX_PARTS } from './looks.js';
 import { escapeHtml, foldText } from './util.js';
 
 const icon = (action, name, title, data = '') => `<button type="button" class="agst-icon-button" data-sys-action="${action}"${data} title="${title}"><i class="fa-solid ${name}"></i></button>`;
@@ -50,4 +51,42 @@ export function traitsHtml(sheet, { adding = false } = {}) {
 /** Etiquetas de um cartão de NPC: tocar numa filtra a lista. */
 export function tagBadges(sheet, max = 6) {
     return sheet.tags.slice(0, max).map(tag => `<button type="button" class="agst-badge agst-tag-badge" data-npc-action="filter-tag" data-tag="${escapeHtml(tag)}" title="Mostrar quem tem ${escapeHtml(tag)}">${escapeHtml(tag)}</button>`).join('');
+}
+
+/**
+ * Aparência: "Cabelo, cor azul, 50cm" no campo do + vira uma parte com detalhes. Fechada, mostra um resumo.
+ * @param {{ open?: boolean, draft?: string, known?: string[] }} [options] draft: texto já no campo; known: partes usadas em outras fichas
+ */
+export function looksHtml(sheet, { open = false, draft = '', known = [] } = {}) {
+    const { appearance, description } = sheet.profile;
+    const mine = new Set(sheet.body.map(part => foldText(part.name)));
+    const seen = new Set();
+    const ideas = [...COMMON_PARTS, ...known].filter(name => {
+        const key = foldText(name);
+        return !mine.has(key) && !seen.has(key) && seen.add(key);
+    }).slice(0, 18);
+    const row = (part, index) => `
+        <div class="agst-look">
+            <input type="text" class="text_pole agst-look-name" data-sheet-field="body-name" data-index="${index}" maxlength="60" aria-label="Parte" value="${escapeHtml(part.name)}">
+            <input type="text" class="text_pole" data-sheet-field="body-details" data-index="${index}" maxlength="2000" placeholder="cor, tamanho, formato…" aria-label="Detalhes de ${escapeHtml(part.name)}" value="${escapeHtml(part.details.join(', '))}">
+            ${icon('look-delete', 'fa-trash-can', `Excluir ${escapeHtml(part.name)}`, ` data-index="${index}"`)}
+        </div>`;
+    return `
+        <div class="agst-looks">
+            <details class="agst-npc-details" data-role="looks-details"${open ? ' open' : ''}>
+                <summary>Aparência <span class="agst-muted">${escapeHtml(bodyText(sheet.body) || appearance || 'cabelo, olhos, altura, roupa…')}</span></summary>
+                ${sheet.body.map(row).join('')}
+                ${sheet.body.length < MAX_PARTS ? `
+                <div class="agst-look">
+                    <input type="text" class="text_pole" data-sheet-field="body-add" maxlength="2000" enterkeyhint="done" placeholder="Cabelo, cor azul, 50cm" aria-label="Nova parte da aparência" value="${escapeHtml(draft)}">
+                    ${icon('look-add', 'fa-check', 'Adicionar')}
+                </div>
+                <div class="agst-form-chips">${ideas.map(name => `<button type="button" class="agst-form-chip agst-trait-option" data-sys-action="look-idea" data-name="${escapeHtml(name)}">${escapeHtml(name)}</button>`).join('')}</div>` : ''}
+                ${!sheet.body.length && (appearance || description) ? '<button type="button" class="menu_button menu_button_icon agst-about" data-sys-action="look-split" title="A IA lê o texto que você já tem e monta as partes, com prévia"><i class="fa-solid fa-wand-magic-sparkles"></i><span>Montar as partes a partir do texto</span></button>' : ''}
+                <label class="agst-field">No geral
+                    <textarea class="text_pole" data-sheet-field="profile" data-profile="appearance" rows="2" placeholder="A impressão que passa, em texto livre">${escapeHtml(appearance)}</textarea>
+                </label>
+            </details>
+            ${icon('look-new', 'fa-plus', 'Nova parte da aparência')}
+        </div>`;
 }
