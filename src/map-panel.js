@@ -6,6 +6,7 @@ import { LEVEL_LABELS } from './map.js';
 import { getSettings, saveSettings } from './settings-store.js';
 import { confirmDialog, promptText } from './ui.js';
 import { errorMessage, escapeHtml, foldText, LOG_PREFIX } from './util.js';
+import { ViewKeeper } from './view-keeper.js';
 
 const LEVEL_ICONS = { world: 'fa-earth-americas', region: 'fa-city', local: 'fa-location-dot' };
 const CHILD_LEVEL = { world: 'region', region: 'local', local: 'local' };
@@ -28,6 +29,7 @@ export class MapView {
     mount() {
         this.container.innerHTML = '<div class="agst-map" data-role="map-body"></div>';
         this.body = this.container.querySelector('[data-role="map-body"]');
+        this.keeper = new ViewKeeper(this.body);
         this.container.addEventListener('click', event => this.onClick(event));
         this.container.addEventListener('change', event => this.onChange(event));
         this.container.addEventListener('focusout', () => {
@@ -94,6 +96,7 @@ export class MapView {
             .map(place => `<option value="${escapeHtml(place.id)}"${place.id === data.state.position ? ' selected' : ''}>${escapeHtml(place.path)}</option>`)
             .join('');
 
+        this.keeper.save();
         this.body.innerHTML = `
             <div class="agst-list-toolbar agst-map-toolbar">
                 <select class="text_pole agst-map-world" data-role="map-world" title="Mundo deste chat">
@@ -127,7 +130,9 @@ export class MapView {
                 <div class="agst-editor" data-role="map-editor"></div>
             </div>`;
         this.renderTree();
+        this.keeper.restore('tree', this.body.querySelector('[data-role="map-tree"]'));
         await this.renderEditor();
+        this.keeper.restore(`place:${this.selected}`, this.body.querySelector('.agst-map-editor'));
     }
 
     renderTree() {
@@ -489,6 +494,7 @@ export class MapView {
                     break;
                 case 'new-place':
                     this.selected = 'new';
+                    this.keeper.forget('place:new');
                     this.newParent = actionEl.dataset.parent || null;
                     await this.render();
                     this.body.querySelector('[data-place-field="name"]')?.focus();

@@ -78,7 +78,7 @@ function sheetFormsHtml(view) {
                     </div>` : '';
             }).join('')}
             ${own.length ? `
-                <details class="agst-form-more"><summary>Só deste personagem <span class="agst-muted">${own.length}</span></summary>
+                <details class="agst-form-more" data-keep="own-forms"><summary>Só deste personagem <span class="agst-muted">${own.length}</span></summary>
                     ${own.map(form => formRowHtml(form, form.effect, form.details, '-own')).join('')}
                 </details>` : ''}
         </div>`;

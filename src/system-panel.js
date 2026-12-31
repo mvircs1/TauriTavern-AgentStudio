@@ -14,6 +14,7 @@ import { abbreviation, ATTITUDES, formatModifier, ITEM_KINDS, itemLabel, KINDS }
 import { splitList } from './traits.js';
 import { confirmDialog, promptText } from './ui.js';
 import { errorMessage, escapeHtml, foldText, LOG_PREFIX } from './util.js';
+import { ViewKeeper } from './view-keeper.js';
 
 const KIND_ICONS = { weapon: 'fa-khanda', armor: 'fa-shield-halved', consumable: 'fa-flask', tool: 'fa-screwdriver-wrench' };
 
@@ -87,6 +88,7 @@ export class SystemView {
             </div>
             <div class="agst-sys-body" data-role="sys-body"></div>`;
         this.body = this.container.querySelector('[data-role="sys-body"]');
+        this.keeper = new ViewKeeper(this.body);
         this.container.addEventListener('click', event => this.onClick(event));
         this.container.addEventListener('change', event => { this.changing = this.onChange(event); });
         // Sem isto, tocar num destes botões com um campo em edição redesenhava a ficha no meio do toque, e ele se perdia.
@@ -112,6 +114,7 @@ export class SystemView {
         this.selectedId = id;
         this.targetId = '';
         this.cameFromNpcs = true;
+        this.keeper?.forget(`sheet:${id}`);
         this.stopEditing();
     }
 
@@ -150,6 +153,13 @@ export class SystemView {
         this.restoreFocus(focus);
     }
 
+    /** Troca o conteúdo sem perder a rolagem. `key` é o que está na tela: regras, poder ou uma ficha. */
+    paint(key, html) {
+        this.keeper.save();
+        this.body.innerHTML = html;
+        this.keeper.restore(key, this.body.querySelector('.agst-sys-scroll'));
+    }
+
     captureFocus() {
         const element = document.activeElement;
         if (!element || !this.container.contains(element)) return null;
@@ -164,7 +174,8 @@ export class SystemView {
             .map(([key, value]) => `[data-${key.replace(/[A-Z]/g, c => `-${c.toLowerCase()}`)}="${CSS.escape(value)}"]`)
             .join('');
         const element = this.body.querySelector(`${focus.tag.toLowerCase()}${selector}`);
-        element?.focus();
+        // A rolagem já voltou ao lugar: o foco não pode puxar a tela.
+        element?.focus({ preventScroll: true });
     }
 
     // ---------- regras ----------
@@ -283,7 +294,7 @@ export class SystemView {
                 </div>`;
         };
 
-        this.body.innerHTML = `
+        this.paint('rules', `
             <div class="agst-sys-scroll">
                 ${this.libraryHtml(library)}
                 ${this.diceMethodHtml(definition)}
@@ -305,14 +316,12 @@ export class SystemView {
                 <div class="agst-sys-form-actions">
                     <button type="button" class="menu_button menu_button_icon" data-sys-action="reset-rules"><i class="fa-solid fa-rotate-left"></i><span>Restaurar o padrão</span></button>
                 </div>
-            </div>`;
+            </div>`);
         this.body.querySelector('.agst-sys-form [data-form="name"]')?.focus();
     }
 
     renderPower() {
-        const scroll = this.body.querySelector('.agst-sys-scroll')?.scrollTop ?? 0;
-        this.body.innerHTML = powerTabHtml(this.data, this.system.formNames());
-        this.body.querySelector('.agst-sys-scroll').scrollTop = scroll;
+        this.paint('power', powerTabHtml(this.data, this.system.formNames()));
     }
 
     /** Muda a configuração do poder a partir do que está na tela. */
@@ -618,7 +627,7 @@ export class SystemView {
 
         if (selected.location === 'bestiary') context.push('modelo do bestiário: o que você muda aqui vale para as próximas cópias');
 
-        this.body.innerHTML = `
+        this.paint(`sheet:${selected.id}`, `
             <div class="agst-sys-scroll">
                 <div class="agst-list-toolbar">
                     ${this.cameFromNpcs && this.goBack ? '<button type="button" class="menu_button menu_button_icon" data-sys-action="back-to-npcs"><i class="fa-solid fa-arrow-left"></i><span>NPCs</span></button>' : ''}
@@ -681,7 +690,7 @@ export class SystemView {
                     <h5>Notas</h5>
                     <textarea class="text_pole agst-sheet-notes" data-sheet-field="notes" rows="4" placeholder="Equipamento, condições, traços…">${escapeHtml(selected.notes)}</textarea>
                 </div>
-            </div>`;
+            </div>`);
     }
 
     openAssistant(prompt = '') {

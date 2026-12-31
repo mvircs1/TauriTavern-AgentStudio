@@ -4,6 +4,7 @@ import { formatClock, QUEST_STATUS } from './campaign.js';
 import { powerLabel } from './power.js';
 import { confirmDialog } from './ui.js';
 import { errorMessage, escapeHtml, LOG_PREFIX } from './util.js';
+import { ViewKeeper } from './view-keeper.js';
 
 const STATUS_ICONS = { active: 'fa-scroll', done: 'fa-circle-check', failed: 'fa-circle-xmark' };
 
@@ -23,6 +24,7 @@ export class CampaignView {
     mount() {
         this.container.innerHTML = '<div class="agst-sys-scroll agst-campaign" data-role="campaign-body"></div>';
         this.body = this.container.querySelector('[data-role="campaign-body"]');
+        this.keeper = new ViewKeeper(this.body);
         this.container.addEventListener('click', event => this.onClick(event));
         this.container.addEventListener('change', event => this.onChange(event));
         this.container.addEventListener('focusout', () => {
@@ -63,11 +65,13 @@ export class CampaignView {
         let sheets = [];
         try { sheets = (await this.system.snapshot()).sheets; } catch { sheets = []; }
         this.sheets = sheets;
+        this.keeper.save();
         this.body.innerHTML = `
             ${this.clockHtml(data.clock)}
             ${this.combatHtml(data.combat, sheets)}
             ${this.questsHtml(data.quests)}
             <p class="agst-muted agst-sys-hint">A hora, o combate e as missões ativas vão para o prompt num bloco curto ("Estado do jogo"), junto com Vida/Mana e condições do jogador. A IA mexe em tudo isso pelas ferramentas; o que ela faz numa resposta é desfeito ao regenerar.</p>`;
+        this.keeper.restore('campaign', this.body);
     }
 
     // ---------- relógio ----------
@@ -198,7 +202,7 @@ export class CampaignView {
                     ${quest.objectives.length ? `<div class="agst-quest-objectives">${quest.objectives.map(o => `
                         <label class="checkbox_label"><input type="checkbox" data-objective="${escapeHtml(o.id)}" data-quest="${escapeHtml(quest.id)}"${o.done ? ' checked' : ''}${quest.status === 'active' ? '' : ' disabled'}> <span${o.done ? ' class="is-done"' : ''}>${escapeHtml(o.text)}</span></label>`).join('')}</div>` : ''}
                     ${quest.giver || quest.reward ? `<div class="agst-muted">${[quest.giver ? `Quem pediu: ${escapeHtml(quest.giver)}` : '', quest.reward ? `Recompensa: ${escapeHtml(quest.reward)}` : ''].filter(Boolean).join(' · ')}</div>` : ''}
-                    ${quest.secret ? `<details class="agst-quest-secret"><summary>Segredo do narrador</summary>${escapeHtml(quest.secret)}</details>` : ''}
+                    ${quest.secret ? `<details class="agst-quest-secret" data-keep="${escapeHtml(quest.id)}"><summary>Segredo do narrador</summary>${escapeHtml(quest.secret)}</details>` : ''}
                 </div>`;
         };
         return `
